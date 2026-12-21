@@ -66,11 +66,31 @@ function copyRecursive(src, dest) {
 
 console.log('=== SCARVEX EDU AI — Android APK Project Preparation ===');
 
-if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
+// 1. Validate capacitor.config.json
+const capConfigPath = path.join(ROOT, 'capacitor.config.json');
+if (!fs.existsSync(capConfigPath)) {
+  console.error('ERROR: Missing capacitor.config.json at repository root.');
+  process.exit(1);
+}
+const capConfig = JSON.parse(fs.readFileSync(capConfigPath, 'utf8'));
+if (!capConfig.appId || !capConfig.appName || !capConfig.webDir) {
+  console.error('ERROR: capacitor.config.json must define appId, appName, and webDir.');
+  process.exit(1);
+}
+
+// 2. Build production web bundle (skip only when caller already ran vite build)
+const webDir = path.join(ROOT, capConfig.webDir);
+const skipWebBuild = process.env.SKIP_WEB_BUILD === '1';
+if (!skipWebBuild || !fs.existsSync(path.join(webDir, 'index.html'))) {
   console.log('Building production web bundle (dist/)...');
   runNpm(['run', 'build']);
 }
+if (!fs.existsSync(path.join(webDir, 'index.html'))) {
+  console.error(`ERROR: Web build output missing: ${path.relative(ROOT, webDir)}/index.html`);
+  process.exit(1);
+}
 
+// 3. Install compatible Capacitor 6 packages without bloating Cloud Run package.json
 if (!fs.existsSync(path.join(ROOT, 'node_modules', '@capacitor', 'android'))) {
   console.log('Installing Capacitor 6 Android packages locally (no-save, keeps web package.json clean)...');
   runNpm([
@@ -84,16 +104,17 @@ if (!fs.existsSync(path.join(ROOT, 'node_modules', '@capacitor', 'android'))) {
   ]);
 }
 
+// 4. Scaffold Capacitor Android project if missing
 if (!fs.existsSync(path.join(ANDROID_DIR, 'settings.gradle')) &&
     !fs.existsSync(path.join(ANDROID_DIR, 'settings.gradle.kts'))) {
   console.log('Scaffolding Capacitor Android project...');
   runCap(['add', 'android']);
 }
 
+// 5. Apply SCARVEX EDU AI native overlay & branding resources
 console.log('Applying SCARVEX EDU AI native Android configuration & resources...');
 copyRecursive(OVERLAY_DIR, ANDROID_DIR);
 
-// Copy official launcher icon & splash drawable from existing verified assets
 const iconSrc = path.join(ROOT, 'public', 'pwa-512x512.png');
 const splashSrc = path.join(ROOT, 'public', 'pwa-maskable-512x512.png');
 if (fs.existsSync(iconSrc)) {
@@ -120,10 +141,41 @@ if (fs.existsSync(splashSrc)) {
   fs.copyFileSync(splashSrc, path.join(drawableDir, 'splash.png'));
 }
 
+// 6. Sync Capacitor web assets & plugins
 console.log('Syncing web assets into Android project...');
 runCap(['sync', 'android']);
 
-console.log('\nAndroid project is ready in ./android');
+// 7. Validate Gradle wrapper & Android application configuration
+const gradlewPath = path.join(ANDROID_DIR, 'gradlew');
+if (!isWindows && fs.existsSync(gradlewPath)) {
+  fs.chmodSync(gradlewPath, 0o755);
+}
+
+const requiredFiles = [
+  'gradlew',
+  'gradlew.bat',
+  path.join('gradle', 'wrapper', 'gradle-wrapper.properties'),
+  path.join('gradle', 'wrapper', 'gradle-wrapper.jar'),
+  path.join('app', 'src', 'main', 'AndroidManifest.xml'),
+  path.join('app', 'src', 'main', 'java', 'com', 'scarvexlabs', 'eduai', 'MainActivity.java'),
+  path.join('app', 'src', 'main', 'assets', 'public', 'index.html'),
+];
+const missing = requiredFiles.filter((rel) => !fs.existsSync(path.join(ANDROID_DIR, rel)));
+const hasAppGradle =
+  fs.existsSync(path.join(ANDROID_DIR, 'app', 'build.gradle')) ||
+  fs.existsSync(path.join(ANDROID_DIR, 'app', 'build.gradle.kts'));
+if (!hasAppGradle) {
+  missing.push(path.join('app', 'build.gradle'));
+}
+if (missing.length > 0) {
+  console.error('ERROR: Android project validation failed. Missing files:');
+  for (const rel of missing) {
+    console.error(`  - android/${rel}`);
+  }
+  process.exit(1);
+}
+
+console.log('\nAndroid project is ready and validated in ./android');
 console.log('Next steps to compile SCARVEX_EDU_AI.apk:');
 console.log('  1. cd android');
 console.log(isWindows ? '  2. .\\gradlew.bat assembleDebug' : '  2. ./gradlew assembleDebug');

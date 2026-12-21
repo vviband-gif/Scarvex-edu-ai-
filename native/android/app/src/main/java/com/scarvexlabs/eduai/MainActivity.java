@@ -30,7 +30,10 @@ public class MainActivity extends BridgeActivity {
 
             // Preserve Capacitor's existing client behavior while cleanly granting WebRTC
             // camera/microphone requests only for trusted origins with Android runtime permission.
-            WebChromeClient baseClient = this.bridge.getWebView().getWebChromeClient();
+            final WebChromeClient baseClient =
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? this.bridge.getWebView().getWebChromeClient()
+                    : null;
             this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
@@ -74,6 +77,57 @@ public class MainActivity extends BridgeActivity {
                         return baseClient.onShowFileChooser(webView, filePathCallback, fileChooserParams);
                     }
                     return super.onShowFileChooser(webView, filePathCallback, fileChooserParams);
+                }
+
+                @Override
+                public boolean onJsAlert(android.webkit.WebView view, String url, String message, android.webkit.JsResult result) {
+                    if (baseClient != null) return baseClient.onJsAlert(view, url, message, result);
+                    return super.onJsAlert(view, url, message, result);
+                }
+
+                @Override
+                public boolean onJsConfirm(android.webkit.WebView view, String url, String message, android.webkit.JsResult result) {
+                    if (baseClient != null) return baseClient.onJsConfirm(view, url, message, result);
+                    return super.onJsConfirm(view, url, message, result);
+                }
+
+                @Override
+                public boolean onJsPrompt(android.webkit.WebView view, String url, String message, String defaultValue, android.webkit.JsPromptResult result) {
+                    if (baseClient != null) return baseClient.onJsPrompt(view, url, message, defaultValue, result);
+                    return super.onJsPrompt(view, url, message, defaultValue, result);
+                }
+
+                @Override
+                public void onGeolocationPermissionsShowPrompt(String origin, android.webkit.GeolocationPermissions.Callback callback) {
+                    if (baseClient != null) {
+                        baseClient.onGeolocationPermissionsShowPrompt(origin, callback);
+                        return;
+                    }
+                    super.onGeolocationPermissionsShowPrompt(origin, callback);
+                }
+
+                @Override
+                public void onShowCustomView(android.view.View view, CustomViewCallback callback) {
+                    if (baseClient != null) {
+                        baseClient.onShowCustomView(view, callback);
+                        return;
+                    }
+                    super.onShowCustomView(view, callback);
+                }
+
+                @Override
+                public void onHideCustomView() {
+                    if (baseClient != null) {
+                        baseClient.onHideCustomView();
+                        return;
+                    }
+                    super.onHideCustomView();
+                }
+
+                @Override
+                public boolean onConsoleMessage(android.webkit.ConsoleMessage consoleMessage) {
+                    if (baseClient != null) return baseClient.onConsoleMessage(consoleMessage);
+                    return super.onConsoleMessage(consoleMessage);
                 }
             });
         }

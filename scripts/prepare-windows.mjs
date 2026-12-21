@@ -38,9 +38,28 @@ function runNpm(args, cwd) {
 
 console.log('=== SCARVEX EDU AI — Windows EXE Build ===');
 
+// Pre-flight check for required desktop source & configuration files
+const requiredSources = [
+  'electron/main.cjs',
+  'electron/preload.cjs',
+  'electron-builder.yml',
+  'desktop/package.json',
+];
+const missingSources = requiredSources.filter((rel) => !fs.existsSync(path.join(ROOT, rel)));
+if (missingSources.length > 0) {
+  console.error('ERROR: Missing required Windows build files:', missingSources.join(', '));
+  process.exit(1);
+}
+
 // 1. Ensure production web bundle exists
-console.log('Step 1/3: Building production web bundle (dist/)...');
-runNpm(['run', 'build'], ROOT);
+if (process.env.SKIP_WEB_BUILD !== '1' || !fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
+  console.log('Step 1/3: Building production web bundle (dist/)...');
+  runNpm(['run', 'build'], ROOT);
+}
+if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
+  console.error('ERROR: Web build output missing: dist/index.html');
+  process.exit(1);
+}
 
 // 2. Install isolated Electron dependencies inside ./desktop
 if (!fs.existsSync(path.join(DESKTOP_DIR, 'node_modules', 'electron-builder'))) {
@@ -88,14 +107,20 @@ if (fs.existsSync(stageOut)) {
   syncDir(stageOut, rootOut);
 }
 
-// Verify expected binaries actually exist
+// Verify expected binaries actually exist and are non-empty
 const installerPath = path.join(rootOut, 'SCARVEX_EDU_AI.exe');
 const portablePath = path.join(rootOut, 'SCARVEX_EDU_AI_Portable.exe');
 const missing = [];
-if (!fs.existsSync(installerPath)) missing.push('release/windows/SCARVEX_EDU_AI.exe');
-if (!fs.existsSync(portablePath)) missing.push('release/windows/SCARVEX_EDU_AI_Portable.exe');
+for (const [label, filePath] of [
+  ['release/windows/SCARVEX_EDU_AI.exe', installerPath],
+  ['release/windows/SCARVEX_EDU_AI_Portable.exe', portablePath],
+]) {
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).size === 0) {
+    missing.push(label);
+  }
+}
 if (missing.length > 0) {
-  console.error('ERROR: Missing expected Windows build outputs:', missing.join(', '));
+  console.error('ERROR: Missing or empty Windows build outputs:', missing.join(', '));
   if (fs.existsSync(rootOut)) {
     console.error('Found in release/windows:', fs.readdirSync(rootOut).join(', '));
   }

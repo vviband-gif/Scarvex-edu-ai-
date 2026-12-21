@@ -73,6 +73,8 @@ jobs:
         run: npm run build
 
       - name: Prepare Capacitor 6 Android project
+        env:
+          SKIP_WEB_BUILD: '1'
         run: npm run android:prepare
 
       - name: Build Android APK with Gradle

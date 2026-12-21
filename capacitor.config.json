@@ -2,7 +2,6 @@
   "appId": "com.scarvexlabs.eduai",
   "appName": "SCARVEX EDU AI",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "backgroundColor": "#08080A",
   "android": {
     "allowMixedContent": false,
