@@ -1,0 +1,22 @@
+{
+  "name": "scarvex-edu-ai-desktop",
+  "productName": "SCARVEX EDU AI",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone Windows desktop build toolchain for SCARVEX EDU AI by SCARVEX LABS (kept separate so web/Cloud Run deployments stay lightweight).",
+  "author": "SCARVEX LABS",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "build:exe": "electron-builder --config ../electron-builder.yml --win nsis portable",
+    "build:nsis": "electron-builder --config ../electron-builder.yml --win nsis",
+    "build:portable": "electron-builder --config ../electron-builder.yml --win portable",
+    "start": "electron ."
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  }
+}

@@ -1,0 +1,153 @@
+name: Build Android APK & Windows EXE
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Production HTTPS backend URL for the native apps'
+        required: false
+        type: string
+        default: 'https://ais-pre-js26q3yckdzhok3zqhxizh-1044045998582.asia-southeast1.run.app'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-native-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEFAULT_API_BASE_URL: 'https://ais-pre-js26q3yckdzhok3zqhxizh-1044045998582.asia-southeast1.run.app'
+
+jobs:
+  build-android-apk:
+    name: Build SCARVEX_EDU_AI.apk (Android)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 17 (Temurin for Capacitor 6 / Gradle 8)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK & licenses
+        uses: android-actions/setup-android@v3
+
+      - name: Validate backend API URL
+        id: config
+        env:
+          INPUT_URL: ${{ github.event.inputs.api_base_url }}
+        run: |
+          TARGET_URL="${INPUT_URL:-$DEFAULT_API_BASE_URL}"
+          case "$TARGET_URL" in
+            https://*|http://*)
+              echo "api_url=$TARGET_URL" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "ERROR: api_base_url must start with https:// or http://" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: Install web dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Type-check web app
+        run: npm run lint
+
+      - name: Build production web app
+        env:
+          VITE_API_BASE_URL: ${{ steps.config.outputs.api_url }}
+        run: npm run build
+
+      - name: Prepare Capacitor 6 Android project
+        run: npm run android:prepare
+
+      - name: Build Android APK with Gradle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          test -f app/build/outputs/apk/debug/app-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../SCARVEX_EDU_AI.apk
+          ls -lh ../SCARVEX_EDU_AI.apk
+
+      - name: Upload SCARVEX_EDU_AI.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCARVEX_EDU_AI-android-apk
+          path: SCARVEX_EDU_AI.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  build-windows-exe:
+    name: Build SCARVEX_EDU_AI.exe (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate backend API URL
+        id: config
+        shell: pwsh
+        env:
+          INPUT_URL: ${{ github.event.inputs.api_base_url }}
+        run: |
+          $targetUrl = if ([string]::IsNullOrWhiteSpace($env:INPUT_URL)) { $env:DEFAULT_API_BASE_URL } else { $env:INPUT_URL.Trim() }
+          if ($targetUrl -notmatch '^https?://') {
+            Write-Error "api_base_url must start with https:// or http://"
+            exit 1
+          }
+          "api_url=$targetUrl" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Install web dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Type-check web app
+        run: npm run lint
+
+      - name: Build production web app & Windows EXEs
+        env:
+          VITE_API_BASE_URL: ${{ steps.config.outputs.api_url }}
+          SCARVEX_API_BASE_URL: ${{ steps.config.outputs.api_url }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run windows:build
+
+      - name: Verify Windows EXE outputs
+        shell: pwsh
+        run: |
+          Get-ChildItem release/windows/*.exe | Select-Object Name, Length
+
+      - name: Upload Windows Installer EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCARVEX_EDU_AI-windows-installer
+          path: release/windows/SCARVEX_EDU_AI.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload Windows Portable EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SCARVEX_EDU_AI-windows-portable
+          path: release/windows/SCARVEX_EDU_AI_Portable.exe
+          if-no-files-found: error
+          retention-days: 30

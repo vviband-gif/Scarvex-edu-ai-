@@ -1,0 +1,131 @@
+#!/usr/bin/env node
+/**
+ * Prepares the native Capacitor Android project for SCARVEX EDU AI.
+ *
+ * Usage:
+ *   node scripts/prepare-android.mjs
+ *
+ * Safe to run repeatedly — preserves existing Android Studio gradle files while
+ * applying SCARVEX EDU AI's Manifest, MainActivity, branding resources, and icons.
+ */
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT = path.resolve(__dirname, '..');
+const OVERLAY_DIR = path.join(ROOT, 'native', 'android');
+const ANDROID_DIR = path.join(ROOT, 'android');
+
+const isWindows = process.platform === 'win32';
+const npmCliPath = process.env.npm_execpath && fs.existsSync(process.env.npm_execpath)
+  ? process.env.npm_execpath
+  : null;
+
+function run(cmd, args, opts = {}) {
+  console.log(`\n> ${cmd} ${args.join(' ')}`);
+  execFileSync(cmd, args, {
+    cwd: ROOT,
+    stdio: 'inherit',
+    ...opts,
+  });
+}
+
+function runNpm(args) {
+  if (npmCliPath) {
+    run(process.execPath, [npmCliPath, ...args]);
+  } else {
+    run(isWindows ? 'npm.cmd' : 'npm', args, isWindows ? { shell: true } : {});
+  }
+}
+
+function runCap(args) {
+  const capBin = path.join(ROOT, 'node_modules', '@capacitor', 'cli', 'bin', 'capacitor');
+  if (fs.existsSync(capBin)) {
+    run(process.execPath, [capBin, ...args]);
+  } else {
+    run(isWindows ? 'npx.cmd' : 'npx', ['cap', ...args], isWindows ? { shell: true } : {});
+  }
+}
+
+function copyRecursive(src, dest) {
+  if (!fs.existsSync(src)) return;
+  const stat = fs.statSync(src);
+  if (stat.isDirectory()) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const entry of fs.readdirSync(src)) {
+      copyRecursive(path.join(src, entry), path.join(dest, entry));
+    }
+  } else {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+}
+
+console.log('=== SCARVEX EDU AI — Android APK Project Preparation ===');
+
+if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
+  console.log('Building production web bundle (dist/)...');
+  runNpm(['run', 'build']);
+}
+
+if (!fs.existsSync(path.join(ROOT, 'node_modules', '@capacitor', 'android'))) {
+  console.log('Installing Capacitor 6 Android packages locally (no-save, keeps web package.json clean)...');
+  runNpm([
+    'install',
+    '--no-save',
+    '--legacy-peer-deps',
+    '@capacitor/core@6',
+    '@capacitor/android@6',
+    '@capacitor/app@6',
+    '@capacitor/cli@6',
+  ]);
+}
+
+if (!fs.existsSync(path.join(ANDROID_DIR, 'settings.gradle')) &&
+    !fs.existsSync(path.join(ANDROID_DIR, 'settings.gradle.kts'))) {
+  console.log('Scaffolding Capacitor Android project...');
+  runCap(['add', 'android']);
+}
+
+console.log('Applying SCARVEX EDU AI native Android configuration & resources...');
+copyRecursive(OVERLAY_DIR, ANDROID_DIR);
+
+// Copy official launcher icon & splash drawable from existing verified assets
+const iconSrc = path.join(ROOT, 'public', 'pwa-512x512.png');
+const splashSrc = path.join(ROOT, 'public', 'pwa-maskable-512x512.png');
+if (fs.existsSync(iconSrc)) {
+  const mipmapDirs = [
+    'mipmap-mdpi',
+    'mipmap-hdpi',
+    'mipmap-xhdpi',
+    'mipmap-xxhdpi',
+    'mipmap-xxxhdpi',
+  ];
+  for (const dir of mipmapDirs) {
+    const targetDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', dir);
+    fs.mkdirSync(targetDir, { recursive: true });
+    fs.copyFileSync(iconSrc, path.join(targetDir, 'ic_launcher.png'));
+    fs.copyFileSync(iconSrc, path.join(targetDir, 'ic_launcher_round.png'));
+    if (fs.existsSync(splashSrc)) {
+      fs.copyFileSync(splashSrc, path.join(targetDir, 'ic_launcher_foreground.png'));
+    }
+  }
+}
+if (fs.existsSync(splashSrc)) {
+  const drawableDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'drawable');
+  fs.mkdirSync(drawableDir, { recursive: true });
+  fs.copyFileSync(splashSrc, path.join(drawableDir, 'splash.png'));
+}
+
+console.log('Syncing web assets into Android project...');
+runCap(['sync', 'android']);
+
+console.log('\nAndroid project is ready in ./android');
+console.log('Next steps to compile SCARVEX_EDU_AI.apk:');
+console.log('  1. cd android');
+console.log(isWindows ? '  2. .\\gradlew.bat assembleDebug' : '  2. ./gradlew assembleDebug');
+console.log('  3. Copy android/app/build/outputs/apk/debug/app-debug.apk -> SCARVEX_EDU_AI.apk');
+console.log('  (For a Play Store signed release APK, see NATIVE_BUILD_GUIDE.md)');

@@ -1,0 +1,1425 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user study profile, daily goal tracker, XP, streak, badges, and global offline preference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "avatarUrl": { "type": "string", "maxLength": 512 },
+        "username": { "type": "string", "maxLength": 40 },
+        "bio": { "type": "string", "maxLength": 280 },
+        "academicLevel": { "type": "string", "maxLength": 60 },
+        "subjects": { "type": "array" },
+        "privacyLeaderboardOptIn": { "type": "boolean" },
+        "highContrastMode": { "type": "boolean" },
+        "accountRole": { "type": "string", "enum": ["student", "teacher"] },
+        "institutionName": { "type": "string", "maxLength": 120 },
+        "subjectSpecialty": { "type": "string", "maxLength": 120 },
+        "goalMode": { "type": "string", "enum": ["hours", "lessons"] },
+        "targetHours": { "type": "number" },
+        "completedHoursToday": { "type": "number" },
+        "targetLessons": { "type": "integer" },
+        "completedLessonsToday": { "type": "integer" },
+        "goalDate": { "type": "string", "maxLength": 20 },
+        "xp": { "type": "integer" },
+        "weeklyXp": { "type": "integer" },
+        "monthlyXp": { "type": "integer" },
+        "weekKey": { "type": "string", "maxLength": 16 },
+        "monthKey": { "type": "string", "maxLength": 16 },
+        "streakDays": { "type": "integer" },
+        "longestStreak": { "type": "integer" },
+        "lastActivityDate": { "type": "string", "maxLength": 20 },
+        "gamesWon": { "type": "integer" },
+        "bestQuizScore": { "type": "integer" },
+        "activitiesCompleted": { "type": "integer" },
+        "quizzesCompleted": { "type": "integer" },
+        "highScoreQuizzes": { "type": "integer" },
+        "perfectQuizzes": { "type": "integer" },
+        "pdfSessions": { "type": "integer" },
+        "aiTutorSessions": { "type": "integer" },
+        "exploredModules": { "type": "array" },
+        "claimedStreakMilestones": { "type": "array" },
+        "badges": { "type": "array" },
+        "offlineMode": { "type": "boolean" },
+        "preferredLanguage": { "type": "string", "maxLength": 40 },
+        "phoneE164": { "type": "string", "maxLength": 20 },
+        "phoneCountryCode": { "type": "string", "maxLength": 8 },
+        "phoneMasked": { "type": "string", "maxLength": 24 },
+        "phoneVerified": { "type": "boolean" },
+        "phoneVerifiedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "goalMode",
+        "targetHours",
+        "completedHoursToday",
+        "targetLessons",
+        "completedLessonsToday",
+        "goalDate",
+        "xp",
+        "streakDays",
+        "offlineMode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public non-PII games and study leaderboard record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 512 },
+        "xp": { "type": "integer" },
+        "weeklyXp": { "type": "integer" },
+        "monthlyXp": { "type": "integer" },
+        "weekKey": { "type": "string", "maxLength": 16 },
+        "monthKey": { "type": "string", "maxLength": 16 },
+        "level": { "type": "integer" },
+        "badgeCount": { "type": "integer" },
+        "latestBadgeId": { "type": "string", "maxLength": 64 },
+        "streakDays": { "type": "integer" },
+        "gamesWon": { "type": "integer" },
+        "bestQuizScore": { "type": "integer" },
+        "quizzesCompleted": { "type": "integer" },
+        "activitiesCompleted": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "xp", "streakDays", "gamesWon", "bestQuizScore", "updatedAt"]
+    },
+    "UserBadge": {
+      "title": "UserBadge",
+      "description": "Unlocked achievement badge record owned by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "badgeId": { "type": "string", "maxLength": 64 },
+        "xpAwarded": { "type": "integer" },
+        "unlockedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "badgeId", "xpAwarded", "unlockedAt"]
+    },
+    "XpTransaction": {
+      "title": "XpTransaction",
+      "description": "Immutable deduplicated XP transaction audit record keyed by eventKey.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventKey": { "type": "string", "maxLength": 128 },
+        "actionType": { "type": "string", "enum": ["activity", "quiz_complete", "flashcard_review", "focus_session", "pdf_session", "ai_tutor_session", "game_win", "streak_milestone", "badge_unlock"] },
+        "xpAwarded": { "type": "integer" },
+        "reason": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "eventKey", "actionType", "xpAwarded", "reason", "createdAt"]
+    },
+    "LearningStreakDay": {
+      "title": "LearningStreakDay",
+      "description": "Daily activity intensity record for calendar heatmap and streak tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 16 },
+        "activitiesCount": { "type": "integer" },
+        "minutesStudied": { "type": "integer" },
+        "xpEarned": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "activitiesCount", "minutesStudied", "xpEarned", "updatedAt"]
+    },
+    "AchievementCertificate": {
+      "title": "AchievementCertificate",
+      "description": "Server-verified student Master Achievement Certificate issued upon earning 100% of available badges.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "milestoneKey": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "certificateId": { "type": "string", "maxLength": 40, "pattern": "^SCX-[0-9]{4}-[A-Z0-9]{5,12}$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 120 },
+        "achievement": { "type": "string", "maxLength": 240 },
+        "totalBadgesEarned": { "type": "integer" },
+        "totalBadgesAvailable": { "type": "integer" },
+        "completionPercent": { "type": "integer" },
+        "issuedDateFormatted": { "type": "string", "maxLength": 40 },
+        "verificationUrl": { "type": "string", "maxLength": 300 },
+        "verificationSignature": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "milestoneKey", "certificateId", "studentName", "title", "achievement",
+        "totalBadgesEarned", "totalBadgesAvailable", "completionPercent",
+        "issuedDateFormatted", "verificationUrl", "verificationSignature", "status", "issuedAt"
+      ]
+    },
+    "CertificateVerification": {
+      "title": "CertificateVerification",
+      "description": "Public single-document certificate verification record indexed by unique Certificate ID with zero private user PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "certificateId": { "type": "string", "maxLength": 40, "pattern": "^SCX-[0-9]{4}-[A-Z0-9]{5,12}$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "title": { "type": "string", "maxLength": 120 },
+        "achievement": { "type": "string", "maxLength": 240 },
+        "totalBadgesEarned": { "type": "integer" },
+        "totalBadgesAvailable": { "type": "integer" },
+        "completionPercent": { "type": "integer" },
+        "issuedDateFormatted": { "type": "string", "maxLength": 40 },
+        "verificationSignature": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "certificateId", "studentName", "title", "achievement",
+        "totalBadgesEarned", "totalBadgesAvailable", "completionPercent",
+        "issuedDateFormatted", "verificationSignature", "status", "issuedAt"
+      ]
+    },
+    "AchievementNotification": {
+      "title": "AchievementNotification",
+      "description": "Persistent in-app notification for unlocked streak milestones and earned Master Certificates.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["streak_milestone", "certificate_unlocked", "badge_unlocked"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 320 },
+        "milestoneDays": { "type": "integer" },
+        "certificateId": { "type": "string", "maxLength": 40 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "title", "message", "read", "createdAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "User study note organized by folder and subject.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "folder": { "type": "string", "maxLength": 80 },
+        "content": { "type": "string", "maxLength": 40000 },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "subject", "folder", "content", "createdAt", "updatedAt"]
+    },
+    "FlashcardDeck": {
+      "title": "FlashcardDeck",
+      "description": "Spaced-repetition flashcard deck metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 500 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "tags": { "type": "array" },
+        "cardCount": { "type": "integer" },
+        "dueCount": { "type": "integer" },
+        "lastStudiedAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "subject", "cardCount", "dueCount", "lastStudiedAt", "createdAt", "updatedAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Individual flashcard inside a deck with SM-2 spaced repetition metrics.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deckId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "front": { "type": "string", "maxLength": 1500 },
+        "back": { "type": "string", "maxLength": 3000 },
+        "hint": { "type": "string", "maxLength": 400 },
+        "easeFactor": { "type": "number" },
+        "intervalDays": { "type": "number" },
+        "repetitions": { "type": "integer" },
+        "nextDueAt": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "deckId", "front", "back", "easeFactor", "intervalDays", "repetitions", "nextDueAt", "createdAt", "updatedAt"]
+    },
+    "QuizRecord": {
+      "title": "QuizRecord",
+      "description": "Generated or attempted quiz with questions and score tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "sourceType": { "type": "string", "enum": ["topic", "note", "pdf", "mock_exam", "predictor"] },
+        "difficulty": { "type": "string", "maxLength": 32 },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "timeSpentSec": { "type": "integer" },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "sourceType", "difficulty", "score", "totalQuestions", "completed", "questions", "createdAt", "updatedAt"]
+    },
+    "PdfDocument": {
+      "title": "PdfDocument",
+      "description": "Uploaded PDF metadata, extracted page text, and AI Study Pack.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "pageCount": { "type": "integer" },
+        "fileSizeBytes": { "type": "integer" },
+        "extractedPages": { "type": "array" },
+        "studyPack": { "type": "object" },
+        "annotations": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "fileName", "pageCount", "extractedPages", "createdAt", "updatedAt"]
+    },
+    "ChatSession": {
+      "title": "ChatSession",
+      "description": "SCARVEX Assistant AI conversation history across the 7 workspace modes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "mode": { "type": "string", "enum": ["tutor", "pdf_tutor", "voice_tutor", "interviewer", "explainer", "exam_prep", "revision"] },
+        "language": { "type": "string", "maxLength": 40 },
+        "attachedPdfId": { "type": "string", "maxLength": 128 },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "mode", "language", "messages", "createdAt", "updatedAt"]
+    },
+    "StudyEvent": {
+      "title": "StudyEvent",
+      "description": "Study Planner and Calendar scheduled session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 20 },
+        "startTime": { "type": "string", "maxLength": 16 },
+        "durationMin": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "subject", "date", "startTime", "durationMin", "completed", "createdAt", "updatedAt"]
+    },
+    "EcosystemRecord": {
+      "title": "EcosystemRecord",
+      "description": "Structured user record for Extended Study Ecosystem modules (Homework, Projects, Career, Certificates, Galaxy, Classroom, Language, Marketplace).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["homework", "galaxy", "study_twin", "project", "career", "certificate", "classroom", "language", "marketplace"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 8000 },
+        "status": { "type": "string", "maxLength": 40 },
+        "score": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "category", "title", "summary", "status", "createdAt", "updatedAt"]
+    },
+    "LegalDocumentVersion": {
+      "title": "LegalDocumentVersion",
+      "description": "Admin-managed version-controlled legal or privacy policy document published for SCARVEX EDU AI.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "maxLength": 48, "pattern": "^[a-z_]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "version": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^v[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "lastUpdated": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "summary": { "type": "string", "maxLength": 600 },
+        "studentSummary": { "type": "string", "maxLength": 600 },
+        "bodyMarkdown": { "type": "string", "maxLength": 60000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docId", "title", "version", "lastUpdated", "summary", "bodyMarkdown", "updatedBy", "updatedAt"]
+    },
+    "LegalConsentRecord": {
+      "title": "LegalConsentRecord",
+      "description": "Immutable student policy acceptance, cookie preference, or consent withdrawal record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actionType": { "type": "string", "enum": ["registration_consent", "policy_reacceptance", "cookie_preferences", "consent_withdrawal", "communications_update"] },
+        "termsAccepted": { "type": "boolean" },
+        "termsVersion": { "type": "string", "maxLength": 24 },
+        "privacyAccepted": { "type": "boolean" },
+        "privacyVersion": { "type": "string", "maxLength": 24 },
+        "communicationsOptIn": { "type": "boolean" },
+        "preferenceCookiesOptIn": { "type": "boolean" },
+        "analyticsCookiesOptIn": { "type": "boolean" },
+        "ageGroup": { "type": "string", "enum": ["under_13", "13_to_17", "18_plus"] },
+        "parentalConsentRequired": { "type": "boolean" },
+        "recordedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "actionType", "termsAccepted", "termsVersion", "privacyAccepted",
+        "privacyVersion", "communicationsOptIn", "preferenceCookiesOptIn",
+        "analyticsCookiesOptIn", "ageGroup", "parentalConsentRequired", "recordedAt"
+      ]
+    },
+    "ParentalConsentRecord": {
+      "title": "ParentalConsentRecord",
+      "description": "Verifiable parent or legal guardian consent record for student accounts under 18.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentAgeGroup": { "type": "string", "enum": ["under_13", "13_to_17"] },
+        "guardianName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "guardianEmail": { "type": "string", "minLength": 5, "maxLength": 160 },
+        "relationship": { "type": "string", "enum": ["Parent", "Legal Guardian"] },
+        "verificationMethod": { "type": "string", "enum": ["guardian_code_declaration", "email_declaration"] },
+        "verificationCodeHash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending", "verified", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "studentAgeGroup", "guardianName", "guardianEmail",
+        "relationship", "verificationMethod", "verificationCodeHash",
+        "status", "createdAt", "updatedAt"
+      ]
+    },
+    "PrivacyRequestRecord": {
+      "title": "PrivacyRequestRecord",
+      "description": "User-submitted data export, data deletion, account deactivation, account deletion, or grievance redressal request.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestType": { "type": "string", "enum": ["data_export", "data_deletion", "account_deactivation", "account_deletion", "consent_withdrawal", "grievance"] },
+        "referenceCode": { "type": "string", "maxLength": 32, "pattern": "^SCX-PRV-[A-Z0-9]{6,10}$" },
+        "status": { "type": "string", "enum": ["submitted", "in_review", "completed", "cancelled"] },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 2500 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "requestType", "referenceCode", "status", "subject", "details", "createdAt", "updatedAt"]
+    },
+    "AiNotebook": {
+      "title": "AiNotebook",
+      "description": "Independent SCARVEX AI Notebook workspace containing metadata, organization flags, activity log, and sharing reference.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "description": { "type": "string", "maxLength": 600 },
+        "icon": { "type": "string", "maxLength": 32 },
+        "coverTheme": { "type": "string", "maxLength": 32 },
+        "category": { "type": "string", "maxLength": 64 },
+        "tags": { "type": "array" },
+        "linkedNotebookIds": { "type": "array" },
+        "customInstructions": { "type": "string", "maxLength": 1500 },
+        "favorite": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "deletedAtMs": { "type": "integer" },
+        "lastOpenedAtMs": { "type": "integer" },
+        "sourceCount": { "type": "integer" },
+        "noteCount": { "type": "integer" },
+        "shareId": { "type": "string", "maxLength": 48 },
+        "shareRole": { "type": "string", "enum": ["private", "viewer", "editor"] },
+        "activityLog": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "title", "icon", "coverTheme", "favorite", "archived",
+        "deletedAtMs", "lastOpenedAtMs", "sourceCount", "noteCount", "shareRole", "createdAt", "updatedAt"
+      ]
+    },
+    "NotebookSource": {
+      "title": "NotebookSource",
+      "description": "Uploaded or imported learning source inside a SCARVEX AI Notebook with extracted text, summary, and indexed chunks.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "notebookId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "sourceType": { "type": "string", "enum": ["pdf", "docx", "pptx", "txt", "md", "csv", "image", "text", "url", "youtube", "audio"] },
+        "status": { "type": "string", "enum": ["uploading", "extracting", "analysing", "indexing", "ready", "error"] },
+        "selected": { "type": "boolean" },
+        "language": { "type": "string", "maxLength": 40 },
+        "wordCount": { "type": "integer" },
+        "url": { "type": "string", "maxLength": 600 },
+        "summary": { "type": "string", "maxLength": 1500 },
+        "keyTopics": { "type": "array" },
+        "extractedText": { "type": "string", "maxLength": 140000 },
+        "chunks": { "type": "array" },
+        "errorMessage": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "notebookId", "title", "sourceType", "status", "selected", "language", "wordCount", "createdAt", "updatedAt"]
+    },
+    "NotebookArtifact": {
+      "title": "NotebookArtifact",
+      "description": "Notebook-scoped AI artifact including chat threads, notes, study guides, flashcards, quizzes, mind maps, presentations, audio scripts, video lessons, and research.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "notebookId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "artifactType": {
+          "type": "string",
+          "enum": [
+            "chat", "note", "study_guide", "summary", "flashcards", "quiz",
+            "mind_map", "presentation", "audio_overview", "video_lesson", "research", "tool_output",
+            "intelligence", "reader_state", "knowledge_graph", "writing_doc", "tasks", "automation",
+            "trust_log", "preferences", "agent_output", "collab_comments"
+          ]
+        },
+        "title": { "type": "string", "maxLength": 200 },
+        "folder": { "type": "string", "maxLength": 80 },
+        "pinned": { "type": "boolean" },
+        "payloadJson": { "type": "string", "maxLength": 240000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "notebookId", "artifactType", "title", "payloadJson", "createdAt", "updatedAt"]
+    },
+    "NotebookShare": {
+      "title": "NotebookShare",
+      "description": "Explicitly shared notebook link record supporting viewer or editor permissions and instant revocation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "notebookId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shareId": { "type": "string", "maxLength": 48, "pattern": "^SCXNB-[A-Z0-9]{8,24}$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "ownerName": { "type": "string", "maxLength": 100 },
+        "role": { "type": "string", "enum": ["viewer", "editor"] },
+        "active": { "type": "boolean" },
+        "sharedSnapshotJson": { "type": "string", "maxLength": 240000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "notebookId", "shareId", "title", "ownerName", "role", "active", "sharedSnapshotJson", "createdAt", "updatedAt"]
+    },
+    "NotebookShareComment": {
+      "title": "NotebookShareComment",
+      "description": "Collaborative comment thread entry on an active shared SCARVEX AI Notebook.",
+      "type": "object",
+      "properties": {
+        "shareId": { "type": "string", "maxLength": 48, "pattern": "^SCXNB-[A-Z0-9]{8,24}$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "mentions": { "type": "array" },
+        "sectionRef": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shareId", "authorId", "authorName", "body", "createdAt"]
+    },
+    "ConnectUserProfile": {
+      "title": "ConnectUserProfile",
+      "description": "Public/classmate-scoped SCARVEX CONNECT social profile strictly excluding email, phone, and private PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "username": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-zA-Z0-9_]{3,24}$" },
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]{3,24}$" },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "coverUrl": { "type": "string", "maxLength": 500 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "subjects": { "type": "array" },
+        "educationLevel": { "type": "string", "maxLength": 80 },
+        "institution": { "type": "string", "maxLength": 120 },
+        "preferredLanguages": { "type": "array" },
+        "learningInterests": { "type": "array" },
+        "visibility": { "type": "string", "enum": ["private", "classmates", "public"] },
+        "allowDirectMessagesFrom": { "type": "string", "enum": ["teachers_only", "classmates", "everyone"] },
+        "discoverable": { "type": "boolean" },
+        "role": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "verifiedTeacher": { "type": "boolean" },
+        "isMinor": { "type": "boolean" },
+        "guardianApproved": { "type": "boolean" },
+        "xp": { "type": "integer" },
+        "streakDays": { "type": "integer" },
+        "badgeCount": { "type": "integer" },
+        "certificateCount": { "type": "integer" },
+        "usernameChangedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "username", "usernameLower", "visibility", "allowDirectMessagesFrom", "discoverable", "role", "verifiedTeacher", "isMinor", "guardianApproved", "createdAt", "updatedAt"]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Case-insensitive unique username reservation mapping lowercase handle to owner UID.",
+      "type": "object",
+      "properties": {
+        "usernameLower": { "type": "string", "minLength": 3, "maxLength": 24, "pattern": "^[a-z0-9_]{3,24}$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["usernameLower", "ownerId", "createdAt"]
+    },
+    "UserPermissions": {
+      "title": "UserPermissions",
+      "description": "RBAC and minor-safety permission boundary document; teacher/admin privileges are strictly admin/server-controlled.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "verifiedTeacher": { "type": "boolean" },
+        "teacherVerificationStatus": { "type": "string", "enum": ["none", "pending", "approved", "revoked"] },
+        "institutionName": { "type": "string", "maxLength": 120 },
+        "teacherNote": { "type": "string", "maxLength": 400 },
+        "canCreateClassrooms": { "type": "boolean" },
+        "canStartLiveClasses": { "type": "boolean" },
+        "canSendDirectMessages": { "type": "boolean" },
+        "canJoinPublicCommunities": { "type": "boolean" },
+        "ageGroup": { "type": "string", "enum": ["under_13", "13_to_17", "18_plus"] },
+        "guardianApproved": { "type": "boolean" },
+        "quietHoursEnabled": { "type": "boolean" },
+        "quietHoursStart": { "type": "string", "maxLength": 8 },
+        "quietHoursEnd": { "type": "string", "maxLength": 8 },
+        "notifPrefsJson": { "type": "string", "maxLength": 1200 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "verifiedTeacher", "teacherVerificationStatus", "canCreateClassrooms", "canStartLiveClasses", "canSendDirectMessages", "canJoinPublicCommunities", "ageGroup", "guardianApproved", "quietHoursEnabled", "updatedAt"]
+    },
+    "Classroom": {
+      "title": "Classroom",
+      "description": "Teacher-managed virtual classroom with join code and student permissions.",
+      "type": "object",
+      "properties": {
+        "classroomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "gradeLevel": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 800 },
+        "joinCode": { "type": "string", "minLength": 6, "maxLength": 16, "pattern": "^[A-Z0-9\\-]+$" },
+        "allowStudentChat": { "type": "boolean" },
+        "allowStudentPosts": { "type": "boolean" },
+        "requireApproval": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "memberCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classroomId", "teacherId", "teacherName", "title", "subject", "joinCode", "allowStudentChat", "allowStudentPosts", "requireApproval", "status", "memberCount", "createdAt", "updatedAt"]
+    },
+    "ClassroomMember": {
+      "title": "ClassroomMember",
+      "description": "Membership record tying a student or co-teacher to a classroom.",
+      "type": "object",
+      "properties": {
+        "classroomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["teacher", "co_teacher", "student"] },
+        "status": { "type": "string", "enum": ["active", "pending", "removed"] },
+        "attendanceCount": { "type": "integer" },
+        "participationScore": { "type": "integer" },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["classroomId", "userId", "displayName", "role", "status", "attendanceCount", "participationScore", "joinedAt"]
+    },
+    "LiveMeeting": {
+      "title": "LiveMeeting",
+      "description": "Live or scheduled virtual classroom video meeting with waiting room, roles, and explicit recording opt-in.",
+      "type": "object",
+      "properties": {
+        "meetingId": { "type": "string", "maxLength": 32, "pattern": "^SCX-[A-Z0-9]{4}-[A-Z0-9]{4}$" },
+        "classroomId": { "type": "string", "maxLength": 128 },
+        "hostId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "coHostIds": { "type": "array" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 800 },
+        "scheduledStartAtMs": { "type": "integer" },
+        "durationMin": { "type": "integer" },
+        "waitingRoomEnabled": { "type": "boolean" },
+        "recordingEnabled": { "type": "boolean" },
+        "recordingConsentRequired": { "type": "boolean" },
+        "allowStudentVideo": { "type": "boolean" },
+        "allowStudentAudio": { "type": "boolean" },
+        "allowScreenShare": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["scheduled", "live", "ended"] },
+        "reportSummaryJson": { "type": "string", "maxLength": 20000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["meetingId", "classroomId", "hostId", "hostName", "title", "scheduledStartAtMs", "durationMin", "waitingRoomEnabled", "recordingEnabled", "recordingConsentRequired", "allowStudentVideo", "allowStudentAudio", "allowScreenShare", "status", "createdAt", "updatedAt"]
+    },
+    "MeetingParticipant": {
+      "title": "MeetingParticipant",
+      "description": "Participant state in a live classroom meeting including waiting room admission, hand raise, and breakout room.",
+      "type": "object",
+      "properties": {
+        "meetingId": { "type": "string", "maxLength": 32, "pattern": "^SCX-[A-Z0-9]{4}-[A-Z0-9]{4}$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["host", "co_host", "participant"] },
+        "status": { "type": "string", "enum": ["waiting", "admitted", "left", "removed"] },
+        "handRaised": { "type": "boolean" },
+        "mutedByHost": { "type": "boolean" },
+        "breakoutRoomId": { "type": "string", "maxLength": 64 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["meetingId", "userId", "displayName", "role", "status", "handRaised", "mutedByHost", "breakoutRoomId", "joinedAt", "updatedAt"]
+    },
+    "MeetingAttendance": {
+      "title": "MeetingAttendance",
+      "description": "Attendance tracking record for a student in a live classroom meeting.",
+      "type": "object",
+      "properties": {
+        "meetingId": { "type": "string", "maxLength": 32, "pattern": "^SCX-[A-Z0-9]{4}-[A-Z0-9]{4}$" },
+        "classroomId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "joinedAtMs": { "type": "integer" },
+        "leftAtMs": { "type": "integer" },
+        "durationSec": { "type": "integer" },
+        "status": { "type": "string", "enum": ["present", "late", "left_early"] },
+        "recordedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["meetingId", "classroomId", "userId", "displayName", "joinedAtMs", "leftAtMs", "durationSec", "status", "recordedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct, teacher-student, group, or class messaging thread.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["direct", "teacher_student", "group", "class_group"] },
+        "title": { "type": "string", "maxLength": 140 },
+        "classroomId": { "type": "string", "maxLength": 128 },
+        "groupId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "memberIds": { "type": "array" },
+        "adminIds": { "type": "array" },
+        "lastMessagePreview": { "type": "string", "maxLength": 240 },
+        "lastMessageSenderId": { "type": "string", "maxLength": 128 },
+        "lastMessageAtMs": { "type": "integer" },
+        "pinnedMessageIds": { "type": "array" },
+        "archived": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "type", "title", "createdBy", "memberIds", "adminIds", "lastMessageAtMs", "archived", "createdAt", "updatedAt"]
+    },
+    "ConversationMember": {
+      "title": "ConversationMember",
+      "description": "Per-user mute, read receipt, unread counter, and bookmark state for a conversation.",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "member"] },
+        "muted": { "type": "boolean" },
+        "lastReadAtMs": { "type": "integer" },
+        "unreadCount": { "type": "integer" },
+        "bookmarkedMessageIds": { "type": "array" },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "userId", "displayName", "role", "muted", "lastReadAtMs", "unreadCount", "joinedAt", "updatedAt"]
+    },
+    "ConnectMessage": {
+      "title": "ConnectMessage",
+      "description": "Real-time message inside a SCARVEX CONNECT conversation with reactions, replies, edits, and attachments.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "senderAvatarUrl": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["text", "voice", "image", "pdf", "file", "system"] },
+        "body": { "type": "string", "maxLength": 4000 },
+        "attachmentId": { "type": "string", "maxLength": 128 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "attachmentMime": { "type": "string", "maxLength": 120 },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "attachmentSizeBytes": { "type": "integer" },
+        "audioDurationSec": { "type": "number" },
+        "replyToMessageId": { "type": "string", "maxLength": 128 },
+        "replyToPreview": { "type": "string", "maxLength": 240 },
+        "forwardedFromId": { "type": "string", "maxLength": 128 },
+        "reactionsJson": { "type": "string", "maxLength": 4000 },
+        "edited": { "type": "boolean" },
+        "deleted": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "readByIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "conversationId", "senderId", "senderName", "type", "body", "edited", "deleted", "pinned", "createdAt", "updatedAt"]
+    },
+    "MessageAttachment": {
+      "title": "MessageAttachment",
+      "description": "Metadata for an uploaded file, PDF, image, or voice attachment shared in messaging.",
+      "type": "object",
+      "properties": {
+        "attachmentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "messageId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "mimeType": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "url": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "kind": { "type": "string", "enum": ["image", "pdf", "audio", "file"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["attachmentId", "conversationId", "ownerId", "fileName", "mimeType", "sizeBytes", "url", "kind", "createdAt"]
+    },
+    "StudyGroup": {
+      "title": "StudyGroup",
+      "description": "Student study group, class group, or collaborative study room.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["study_group", "class_group", "study_room"] },
+        "classroomId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "isPrivate": { "type": "boolean" },
+        "joinCode": { "type": "string", "maxLength": 16 },
+        "memberCount": { "type": "integer" },
+        "coverColor": { "type": "string", "maxLength": 32 },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "name", "subject", "type", "ownerId", "ownerName", "isPrivate", "memberCount", "createdAt", "updatedAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "Group membership and moderator role record.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["admin", "moderator", "member"] },
+        "status": { "type": "string", "enum": ["active", "pending", "muted"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "userId", "displayName", "role", "status", "joinedAt"]
+    },
+    "Community": {
+      "title": "Community",
+      "description": "Subject, classroom, or teacher-managed learning community.",
+      "type": "object",
+      "properties": {
+        "communityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 800 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["subject", "classroom", "teacher_managed"] },
+        "classroomId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "teacherManaged": { "type": "boolean" },
+        "memberCount": { "type": "integer" },
+        "postCount": { "type": "integer" },
+        "isPrivate": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["communityId", "name", "subject", "type", "ownerId", "ownerName", "teacherManaged", "memberCount", "postCount", "isPrivate", "createdAt", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Discussion thread, Q&A, resource, shared note, shared flashcard set, announcement, or study event.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "communityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "postType": { "type": "string", "enum": ["discussion", "question", "resource", "shared_note", "shared_flashcards", "announcement", "study_event"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "tags": { "type": "array" },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "sharedPayloadJson": { "type": "string", "maxLength": 40000 },
+        "eventDateIso": { "type": "string", "maxLength": 32 },
+        "pinned": { "type": "boolean" },
+        "solved": { "type": "boolean" },
+        "upvotes": { "type": "integer" },
+        "commentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "communityId", "authorId", "authorName", "authorRole", "postType", "title", "body", "pinned", "solved", "upvotes", "commentCount", "createdAt", "updatedAt"]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Comment or Q&A answer inside a community post.",
+      "type": "object",
+      "properties": {
+        "commentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "communityId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "body": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "isAcceptedAnswer": { "type": "boolean" },
+        "upvotes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commentId", "postId", "communityId", "authorId", "authorName", "authorRole", "body", "isAcceptedAnswer", "upvotes", "createdAt", "updatedAt"]
+    },
+    "ConnectNotification": {
+      "title": "ConnectNotification",
+      "description": "Real-time SCARVEX CONNECT notification delivered to a specific recipient.",
+      "type": "object",
+      "properties": {
+        "notificationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["message", "class_invite", "class_scheduled", "class_starting", "announcement", "group_invite", "mention", "reply", "assignment", "community_activity"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "actionSection": { "type": "string", "maxLength": 48 },
+        "actionRefId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["notificationId", "recipientId", "senderId", "senderName", "type", "title", "body", "read", "createdAt"]
+    },
+    "TeacherAnnouncement": {
+      "title": "TeacherAnnouncement",
+      "description": "Verified teacher announcement, assignment, or shared material posted to a classroom.",
+      "type": "object",
+      "properties": {
+        "announcementId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classroomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "kind": { "type": "string", "enum": ["announcement", "assignment", "material"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 6000 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "dueDateIso": { "type": "string", "maxLength": 32 },
+        "maxPoints": { "type": "integer" },
+        "attachmentUrl": { "type": "string", "maxLength": 500 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["announcementId", "classroomId", "teacherId", "teacherName", "kind", "title", "body", "pinned", "createdAt", "updatedAt"]
+    },
+    "ClassSchedule": {
+      "title": "ClassSchedule",
+      "description": "Scheduled class session and recurring timetable entry linked to a classroom and live meeting.",
+      "type": "object",
+      "properties": {
+        "scheduleId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classroomId": { "type": "string", "maxLength": 128 },
+        "meetingId": { "type": "string", "maxLength": 32 },
+        "teacherId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "dayOfWeek": { "type": "string", "maxLength": 20 },
+        "dateIso": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "durationMin": { "type": "integer" },
+        "recurring": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["scheduled", "live", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["scheduleId", "teacherId", "teacherName", "title", "subject", "dateIso", "startTime", "durationMin", "recurring", "status", "createdAt", "updatedAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "Abuse, spam, or student-safety report submitted by a user for teacher/admin moderation.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["user", "message", "post", "comment", "meeting", "group"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "targetUserId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "reviewing", "resolved", "dismissed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "reporterId", "targetType", "targetId", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "BlockedUser": {
+      "title": "BlockedUser",
+      "description": "User block record preventing unwanted messaging and contact.",
+      "type": "object",
+      "properties": {
+        "blockerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockedDisplayName": { "type": "string", "maxLength": 100 },
+        "reason": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerId", "blockedUserId", "createdAt"]
+    },
+    "LabPracticalReport": {
+      "title": "LabPracticalReport",
+      "description": "Student virtual practical laboratory report with theory, measured variables, observations, calculations, result, conclusion, and viva notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "experimentId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "experimentName": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "subject": { "type": "string", "enum": ["physics", "chemistry", "biology", "mathematics", "electronics", "robotics", "astronomy", "engineering", "environmental", "computer_science"] },
+        "dateIso": { "type": "string", "maxLength": 32 },
+        "objective": { "type": "string", "maxLength": 1200 },
+        "theory": { "type": "string", "maxLength": 6000 },
+        "formula": { "type": "string", "maxLength": 400 },
+        "variablesJson": { "type": "string", "maxLength": 8000 },
+        "procedure": { "type": "array" },
+        "observations": { "type": "array" },
+        "calculations": { "type": "string", "maxLength": 6000 },
+        "result": { "type": "string", "maxLength": 2000 },
+        "conclusion": { "type": "string", "maxLength": 3000 },
+        "vivaNotesJson": { "type": "string", "maxLength": 12000 },
+        "screenshotDataUrl": { "type": "string", "maxLength": 450000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "experimentId", "experimentName", "subject", "dateIso", "objective", "theory", "variablesJson", "result", "conclusion", "createdAt", "updatedAt"]
+    },
+    "LabExperimentSession": {
+      "title": "LabExperimentSession",
+      "description": "Saved 3D experiment parameter configuration, favorite bookmark, notes, and duration.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "experimentId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "subject": { "type": "string", "enum": ["physics", "chemistry", "biology", "mathematics", "electronics", "robotics", "astronomy", "engineering", "environmental", "computer_science"] },
+        "paramsJson": { "type": "string", "maxLength": 4000 },
+        "favorite": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 4000 },
+        "durationSec": { "type": "integer" },
+        "lastOpenedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "experimentId", "title", "subject", "paramsJson", "favorite", "durationSec", "lastOpenedAtMs", "createdAt", "updatedAt"]
+    },
+    "LabUserAnalytics": {
+      "title": "LabUserAnalytics",
+      "description": "Student practical progress and analytics across all 10 SCARVEX 3D LAB subjects.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedExperimentIds": { "type": "array" },
+        "subjectsExplored": { "type": "array" },
+        "totalTimeSec": { "type": "integer" },
+        "totalSimRuns": { "type": "integer" },
+        "reportsSaved": { "type": "integer" },
+        "circuitsBuilt": { "type": "integer" },
+        "quizCorrect": { "type": "integer" },
+        "quizTotal": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "completedExperimentIds", "subjectsExplored", "totalTimeSec", "totalSimRuns", "reportsSaved", "circuitsBuilt", "quizCorrect", "quizTotal", "updatedAt"]
+    },
+    "StudySong": {
+      "title": "StudySong",
+      "description": "Original AI-generated educational song metadata, structured lyrics, musical blueprint, and provider status owned by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "classLevel": { "type": "string", "maxLength": 80 },
+        "language": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "genre": { "type": "string", "enum": ["Rap", "Hip-Hop", "Pop", "Lo-fi", "Classical", "Electronic", "Acoustic", "Rock", "Folk", "Cinematic"] },
+        "songMode": { "type": "string", "enum": ["concept", "exam_memory", "qa_song", "vocabulary", "revision", "hard_concept"] },
+        "sourceType": { "type": "string", "enum": ["topic", "note", "pdf", "chapter"] },
+        "sourceTitle": { "type": "string", "maxLength": 200 },
+        "durationTarget": { "type": "string", "enum": ["short", "medium", "full"] },
+        "vocalPreference": { "type": "string", "enum": ["female", "male", "duet", "spoken_rhythmic", "instrumental_focus"] },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "keyConcepts": { "type": "array" },
+        "musicalBlueprintJson": { "type": "string", "maxLength": 3500 },
+        "sectionsJson": { "type": "string", "maxLength": 24000 },
+        "plainLyrics": { "type": "string", "maxLength": 16000 },
+        "providerId": { "type": "string", "maxLength": 64 },
+        "providerName": { "type": "string", "maxLength": 120 },
+        "audioStatus": { "type": "string", "enum": ["ready", "lyrics_only", "provider_unconfigured", "error"] },
+        "audioMimeType": { "type": "string", "maxLength": 48 },
+        "durationSec": { "type": "integer" },
+        "favorite": { "type": "boolean" },
+        "playCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "title", "topic", "subject", "classLevel", "language", "genre",
+        "songMode", "sourceType", "sourceTitle", "durationTarget", "vocalPreference",
+        "difficulty", "keyConcepts", "musicalBlueprintJson", "sectionsJson", "plainLyrics",
+        "providerId", "providerName", "audioStatus", "audioMimeType", "durationSec",
+        "favorite", "playCount", "createdAt", "updatedAt"
+      ]
+    },
+    "V21AgentRun": {
+      "title": "V21AgentRun",
+      "description": "Owner-scoped AI Brain orchestration runs, specialized agent outputs, mind maps, and adaptive learning snapshots.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": { "type": "string", "enum": ["brain_orchestration", "agent_run", "knowledge_graph", "adaptive_profile", "mind_map", "learning_report", "study_artifact"] },
+        "agentId": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subject": { "type": "string", "maxLength": 80 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "payloadJson": { "type": "string", "maxLength": 120000 },
+        "providerUsed": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "kind", "agentId", "title", "subject", "summary", "payloadJson", "providerUsed", "createdAt", "updatedAt"]
+    },
+    "V21SharedNote": {
+      "title": "V21SharedNote",
+      "description": "Real-time collaborative study notes shared across study rooms and classrooms.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "roomTag": { "type": "string", "maxLength": 80 },
+        "content": { "type": "string", "maxLength": 45000 },
+        "visibility": { "type": "string", "enum": ["class", "private"] },
+        "collaboratorIds": { "type": "array" },
+        "lastEditedByName": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "ownerName", "title", "subject", "roomTag", "content", "visibility", "collaboratorIds", "lastEditedByName", "createdAt", "updatedAt"]
+    },
+    "V21GroupAssignment": {
+      "title": "V21GroupAssignment",
+      "description": "Collaborative group assignments published by teachers with team submissions.",
+      "type": "object",
+      "properties": {
+        "teacherId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "teacherName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 6000 },
+        "dueDateIso": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "maxPoints": { "type": "integer" },
+        "status": { "type": "string", "enum": ["open", "closed", "graded"] },
+        "submissionsJson": { "type": "string", "maxLength": 60000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teacherId", "teacherName", "title", "subject", "description", "dueDateIso", "maxPoints", "status", "submissionsJson", "createdAt", "updatedAt"]
+    },
+    "V21ForumThread": {
+      "title": "V21ForumThread",
+      "description": "Student discussion forum threads with replies, upvotes, and teacher-verified answers.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "authorRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "body": { "type": "string", "minLength": 3, "maxLength": 8000 },
+        "tags": { "type": "array" },
+        "upvoterIds": { "type": "array" },
+        "repliesJson": { "type": "string", "maxLength": 60000 },
+        "verifiedByTeacher": { "type": "boolean" },
+        "verifiedReplyId": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorRole", "title", "subject", "body", "tags", "upvoterIds", "repliesJson", "verifiedByTeacher", "verifiedReplyId", "createdAt", "updatedAt"]
+    },
+    "V21ClassResource": {
+      "title": "V21ClassResource",
+      "description": "Class resource library entries with study sheets, links, syllabi, and reference materials.",
+      "type": "object",
+      "properties": {
+        "uploaderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uploaderName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "uploaderRole": { "type": "string", "enum": ["student", "teacher", "admin"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "resourceType": { "type": "string", "enum": ["notes", "formula_sheet", "syllabus", "slides", "link", "practice_set"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "contentMarkdown": { "type": "string", "maxLength": 40000 },
+        "externalUrl": { "type": "string", "maxLength": 500 },
+        "tags": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uploaderId", "uploaderName", "uploaderRole", "title", "subject", "resourceType", "description", "contentMarkdown", "externalUrl", "tags", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user study profile and daily goal settings."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Public non-PII games and study leaderboard."
+    },
+    "/users/{userId}/user_badges/{badgeId}": {
+      "schema": { "$ref": "#/entities/UserBadge" },
+      "description": "Unlocked achievement badges per student."
+    },
+    "/users/{userId}/xp_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/XpTransaction" },
+      "description": "Immutable deduplicated XP transaction audit log."
+    },
+    "/users/{userId}/learning_streaks/{dateKey}": {
+      "schema": { "$ref": "#/entities/LearningStreakDay" },
+      "description": "Daily study activity heatmap logs."
+    },
+    "/users/{userId}/certificates/{certKey}": {
+      "schema": { "$ref": "#/entities/AchievementCertificate" },
+      "description": "Earned Master Achievement Certificates keyed by milestone to block duplicates."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AchievementNotification" },
+      "description": "Achievement and streak milestone notifications."
+    },
+    "/certificate_verifications/{certificateId}": {
+      "schema": { "$ref": "#/entities/CertificateVerification" },
+      "description": "Public single-document QR certificate verification records without private student PII."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "User study notes organized by folder and subject."
+    },
+    "/users/{userId}/decks/{deckId}": {
+      "schema": { "$ref": "#/entities/FlashcardDeck" },
+      "description": "User flashcard decks."
+    },
+    "/users/{userId}/decks/{deckId}/cards/{cardId}": {
+      "schema": { "$ref": "#/entities/Flashcard" },
+      "description": "Spaced-repetition flashcards within a deck."
+    },
+    "/users/{userId}/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/QuizRecord" },
+      "description": "User generated quizzes and completed attempts."
+    },
+    "/users/{userId}/pdfs/{pdfId}": {
+      "schema": { "$ref": "#/entities/PdfDocument" },
+      "description": "Uploaded PDF metadata, page text, and AI study packs."
+    },
+    "/users/{userId}/chats/{chatId}": {
+      "schema": { "$ref": "#/entities/ChatSession" },
+      "description": "Saved SCARVEX Assistant AI conversation threads."
+    },
+    "/users/{userId}/studyEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/StudyEvent" },
+      "description": "Scheduled study planner sessions."
+    },
+    "/users/{userId}/records/{recordId}": {
+      "schema": { "$ref": "#/entities/EcosystemRecord" },
+      "description": "Extended Study Ecosystem saved records and certificates."
+    },
+    "/users/{userId}/songs/{songId}": {
+      "schema": { "$ref": "#/entities/StudySong" },
+      "description": "Owner-scoped SCARVEX AI Music Studio saved educational songs and lyrics."
+    },
+    "/legal_documents/{docId}": {
+      "schema": { "$ref": "#/entities/LegalDocumentVersion" },
+      "description": "Public version-controlled legal and privacy documents managed by platform admins."
+    },
+    "/users/{userId}/legal_consents/{consentId}": {
+      "schema": { "$ref": "#/entities/LegalConsentRecord" },
+      "description": "Immutable policy acceptance, cookie preference, and withdrawal audit logs per student."
+    },
+    "/users/{userId}/parental_consents/{recordId}": {
+      "schema": { "$ref": "#/entities/ParentalConsentRecord" },
+      "description": "Verifiable parent or legal guardian consent records for minor student accounts."
+    },
+    "/users/{userId}/privacy_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PrivacyRequestRecord" },
+      "description": "Student privacy rights requests including data export, deletion, deactivation, and grievances."
+    },
+    "/users/{userId}/notebooks/{notebookId}": {
+      "schema": { "$ref": "#/entities/AiNotebook" },
+      "description": "User SCARVEX AI Notebooks workspaces."
+    },
+    "/users/{userId}/notebooks/{notebookId}/sources/{sourceId}": {
+      "schema": { "$ref": "#/entities/NotebookSource" },
+      "description": "Uploaded and extracted sources belonging to a notebook."
+    },
+    "/users/{userId}/notebooks/{notebookId}/artifacts/{artifactId}": {
+      "schema": { "$ref": "#/entities/NotebookArtifact" },
+      "description": "Notebook-scoped chats, notes, study guides, flashcards, quizzes, mind maps, presentations, audio scripts, and research."
+    },
+    "/notebook_shares/{shareId}": {
+      "schema": { "$ref": "#/entities/NotebookShare" },
+      "description": "Revocable shared notebook links with viewer or editor permissions."
+    },
+    "/notebook_shares/{shareId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/NotebookShareComment" },
+      "description": "Collaborative comment threads on active shared notebooks."
+    },
+    "/user_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/ConnectUserProfile" },
+      "description": "SCARVEX CONNECT social profiles with strict zero-PII isolation and minor privacy defaults."
+    },
+    "/usernames/{usernameLower}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Case-insensitive unique username reservation registry."
+    },
+    "/user_permissions/{userId}": {
+      "schema": { "$ref": "#/entities/UserPermissions" },
+      "description": "RBAC and minor-safety permissions; teacher privileges strictly admin-verified."
+    },
+    "/classrooms/{classroomId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "Teacher-managed classrooms."
+    },
+    "/classroom_members/{memberDocId}": {
+      "schema": { "$ref": "#/entities/ClassroomMember" },
+      "description": "Classroom membership and student participation records."
+    },
+    "/live_meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/LiveMeeting" },
+      "description": "Virtual video classroom meetings with waiting room and recording consent controls."
+    },
+    "/meeting_participants/{participantDocId}": {
+      "schema": { "$ref": "#/entities/MeetingParticipant" },
+      "description": "Live meeting participant roles, waiting room status, and breakout assignments."
+    },
+    "/meeting_attendance/{attendanceDocId}": {
+      "schema": { "$ref": "#/entities/MeetingAttendance" },
+      "description": "Meeting attendance logs."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Direct, teacher-student, group, and class conversations."
+    },
+    "/conversation_members/{memberDocId}": {
+      "schema": { "$ref": "#/entities/ConversationMember" },
+      "description": "Conversation read state, unread counters, mute flags, and message bookmarks."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ConnectMessage" },
+      "description": "Real-time messages inside SCARVEX CONNECT conversations."
+    },
+    "/message_attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/MessageAttachment" },
+      "description": "Validated attachment metadata for images, PDFs, audio clips, and files."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/StudyGroup" },
+      "description": "Study groups, class groups, and collaborative study rooms."
+    },
+    "/group_members/{memberDocId}": {
+      "schema": { "$ref": "#/entities/GroupMember" },
+      "description": "Membership and moderator permissions for study groups."
+    },
+    "/communities/{communityId}": {
+      "schema": { "$ref": "#/entities/Community" },
+      "description": "Subject, classroom, and teacher-managed learning communities."
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "#/entities/CommunityPost" },
+      "description": "Community discussion threads, Q&A, shared notes, flashcards, announcements, and events."
+    },
+    "/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/CommunityComment" },
+      "description": "Replies and accepted answers on community posts."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/ConnectNotification" },
+      "description": "Recipient-scoped real-time notifications for SCARVEX CONNECT."
+    },
+    "/teacher_announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/TeacherAnnouncement" },
+      "description": "Verified teacher announcements, assignments, and learning materials."
+    },
+    "/class_schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/ClassSchedule" },
+      "description": "Scheduled classes and timetable entries."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Abuse and safety reports reviewed by admins and teachers."
+    },
+    "/blocked_users/{blockDocId}": {
+      "schema": { "$ref": "#/entities/BlockedUser" },
+      "description": "User block records preventing unwanted contact."
+    },
+    "/lab_practical_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/LabPracticalReport" },
+      "description": "Owner-scoped virtual practical laboratory reports with observations, calculations, and viva notes."
+    },
+    "/lab_experiment_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/LabExperimentSession" },
+      "description": "Owner-scoped saved 3D experiment states, favorites, and session history."
+    },
+    "/lab_analytics/{userId}": {
+      "schema": { "$ref": "#/entities/LabUserAnalytics" },
+      "description": "Owner-scoped practical progress metrics across all 10 SCARVEX 3D LAB subjects."
+    },
+    "/v21_agent_runs/{runId}": {
+      "schema": { "$ref": "#/entities/V21AgentRun" },
+      "description": "Owner-scoped AI Brain orchestration logs, specialized agent outputs, editable mind maps, and adaptive profiles."
+    },
+    "/v21_shared_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/V21SharedNote" },
+      "description": "Real-time collaborative classroom and study-room shared notes."
+    },
+    "/v21_group_assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/V21GroupAssignment" },
+      "description": "Teacher-published collaborative group assignments with student team submissions."
+    },
+    "/v21_forum_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/V21ForumThread" },
+      "description": "Student discussion forums with replies, upvotes, and teacher-verified answers."
+    },
+    "/v21_class_resources/{resourceId}": {
+      "schema": { "$ref": "#/entities/V21ClassResource" },
+      "description": "Searchable class resource library for notes, syllabi, formula sheets, and links."
+    }
+  }
+}

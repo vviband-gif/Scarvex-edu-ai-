@@ -1,0 +1,1088 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* =========================================================
+   SCARVEX EDU AI — STUDIO DESIGN SYSTEM
+   90% Black & White / 10% Surgical Cobalt Blue (#0A7AFF)
+   Dark Mode (Default) + Light Mode ("Paper")
+   Zero Gradients · Zero Glassmorphism · Zero Neon Glows
+   ========================================================= */
+@theme {
+  /* Typography System (DM Sans + JetBrains Mono) */
+  --font-display: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Responsive Breakpoints */
+  --breakpoint-sm: 40rem;   /* 640px */
+  --breakpoint-md: 48rem;   /* 768px — Tablet Rail */
+  --breakpoint-lg: 64rem;   /* 1024px */
+  --breakpoint-xl: 75rem;   /* 1200px — Persistent Desktop Sidebar */
+  --breakpoint-2xl: 90rem;  /* 1440px — Desktop Baseline */
+
+  /* Semantic Palette Tokens */
+  --color-obsidian-canvas: var(--bg);
+  --color-obsidian-sidebar: var(--surface);
+  --color-obsidian-surface: var(--card);
+  --color-obsidian-elevated: var(--card-hover);
+  --color-obsidian-hairline: var(--border);
+  --color-obsidian-strong: var(--border-strong);
+  --color-obsidian-offwhite: var(--text);
+  --color-obsidian-slate: var(--text-muted);
+  --color-obsidian-muted: var(--text-dim);
+  --color-obsidian-accent: var(--accent);
+
+  --color-studio-bg: var(--bg);
+  --color-studio-surface: var(--surface);
+  --color-studio-card: var(--card);
+  --color-studio-card-hover: var(--card-hover);
+  --color-studio-border: var(--border);
+  --color-studio-border-strong: var(--border-strong);
+  --color-studio-text: var(--text);
+  --color-studio-muted: var(--text-muted);
+  --color-studio-dim: var(--text-dim);
+  --color-studio-accent: var(--accent);
+}
+
+/* =========================================================
+   LIGHT MODE ("PAPER")
+   ========================================================= */
+:root {
+  color-scheme: light;
+
+  --bg: #F6F6F4;
+  --surface: #EFEFED;
+  --card: #FFFFFF;
+  --card-hover: #F2F2EF;
+  --border: #DDDCD8;
+  --border-strong: #C5C4BE;
+  --text: #101012;
+  --text-muted: #626268;
+  --text-dim: #7C7C84;
+  --accent: #0066E0;
+  --accent-hover: #0054B8;
+  --accent-subtle: rgba(0, 102, 224, 0.10);
+  --accent-border: rgba(0, 102, 224, 0.32);
+  --accent-fg: #FFFFFF;
+
+  /* 84-day Activity Heatmap Steps (Light) */
+  --heat-0: #E6E5E1;
+  --heat-1: #C6DFFC;
+  --heat-2: #85BCFA;
+  --heat-3: #3B93F7;
+  --heat-4: #0066E0;
+
+  /* Legacy Alias Map — Keeps all existing components synced */
+  --mono-black: var(--bg);
+  --mono-deep: var(--surface);
+  --mono-surface: var(--card);
+  --mono-surface-2: var(--card-hover);
+  --mono-border: var(--border);
+  --mono-grey: var(--text-muted);
+  --mono-light: var(--text);
+  --mono-white: var(--text);
+
+  --bg-canvas: var(--bg);
+  --bg-sidebar: var(--surface);
+  --bg-surface: var(--card);
+  --bg-elevated: var(--card-hover);
+  --border-hairline: var(--border);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-muted);
+  --accent-soft: var(--accent-subtle);
+  --focus-ring: var(--accent);
+  --obsidian-ring: var(--accent);
+  --container-pad: 1.25rem;
+}
+
+/* =========================================================
+   DARK MODE (DEFAULT — MATTE OBSIDIAN)
+   ========================================================= */
+.dark {
+  color-scheme: dark;
+
+  --bg: #08080A;
+  --surface: #101013;
+  --card: #151519;
+  --card-hover: #1C1C22;
+  --border: #25252B;
+  --border-strong: #383842;
+  --text: #F4F4F2;
+  --text-muted: #92929A;
+  --text-dim: #606068;
+  --accent: #0A7AFF;
+  --accent-hover: #258BFF;
+  --accent-subtle: rgba(10, 122, 255, 0.12);
+  --accent-border: rgba(10, 122, 255, 0.35);
+  --accent-fg: #FFFFFF;
+
+  /* 84-day Activity Heatmap Steps (Dark) */
+  --heat-0: #1A1A20;
+  --heat-1: #122D4F;
+  --heat-2: #0E4A94;
+  --heat-3: #0A66D6;
+  --heat-4: #0A7AFF;
+
+  /* Legacy Alias Map */
+  --mono-black: var(--bg);
+  --mono-deep: var(--surface);
+  --mono-surface: var(--card);
+  --mono-surface-2: var(--card-hover);
+  --mono-border: var(--border);
+  --mono-grey: var(--text-muted);
+  --mono-light: #E4E4E7;
+  --mono-white: var(--text);
+
+  --bg-canvas: var(--bg);
+  --bg-sidebar: var(--surface);
+  --bg-surface: var(--card);
+  --bg-elevated: var(--card-hover);
+  --border-hairline: var(--border);
+  --text-primary: var(--text);
+  --text-secondary: var(--text-muted);
+  --accent-soft: var(--accent-subtle);
+  --focus-ring: var(--accent);
+  --obsidian-ring: var(--accent);
+
+  --color-gray-50: #F4F4F2;
+  --color-gray-100: #E8E8EC;
+  --color-gray-200: #D4D4DA;
+  --color-gray-300: #B4B4BC;
+  --color-gray-400: #92929A;
+  --color-gray-500: #606068;
+  --color-gray-600: #383842;
+  --color-gray-700: #25252B;
+  --color-gray-800: #151519;
+  --color-gray-900: #101013;
+  --color-gray-950: #08080A;
+
+  --color-neutral-50: #F4F4F2;
+  --color-neutral-100: #E8E8EC;
+  --color-neutral-200: #D4D4DA;
+  --color-neutral-300: #B4B4BC;
+  --color-neutral-400: #92929A;
+  --color-neutral-500: #606068;
+  --color-neutral-600: #383842;
+  --color-neutral-700: #25252B;
+  --color-neutral-800: #151519;
+  --color-neutral-900: #101013;
+  --color-neutral-950: #08080A;
+}
+
+/* =========================================================
+   HIGH-CONTRAST ACCESSIBILITY MODE
+   ========================================================= */
+[data-high-contrast="true"] {
+  --bg: #000000;
+  --surface: #000000;
+  --card: #0A0A0D;
+  --card-hover: #141418;
+  --border: #606068;
+  --border-strong: #F4F4F2;
+  --text: #FFFFFF;
+  --text-muted: #D4D4DA;
+  --text-dim: #A1A1AA;
+}
+
+[data-high-contrast="true"] *,
+[data-high-contrast="true"] *::before,
+[data-high-contrast="true"] *::after {
+  border-color: var(--border);
+}
+
+/* =========================================================
+   STRICT ZERO-GRADIENT & SURGICAL ACCENT ENFORCEMENT
+   ========================================================= */
+[class*="bg-gradient-"],
+[class*="bg-linear-"],
+[class*="bg-radial"],
+[class*="bg-conic"] {
+  background-image: none !important;
+}
+
+.bg-clip-text {
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  color: var(--text) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+input[type="range"],
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--accent) !important;
+}
+
+/* Responsive Breakpoint Spacing Tokens (24px–32px desktop page padding) */
+@media (min-width: 768px) {
+  :root {
+    --container-pad: 1.5rem;
+  }
+}
+
+@media (min-width: 1200px) {
+  :root {
+    --container-pad: 2rem;
+  }
+}
+
+@media (min-width: 1600px) {
+  :root {
+    --container-pad: 2rem;
+  }
+}
+
+@layer base {
+  html {
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    overflow-x: clip;
+    overscroll-behavior: none;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    letter-spacing: -0.005em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--text);
+    text-wrap: balance;
+    letter-spacing: -0.025em;
+  }
+
+  p {
+    color: inherit;
+  }
+
+  *,
+  *::before,
+  *::after {
+    border-color: var(--border);
+  }
+
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .studio-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 1;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+
+  .studio-card {
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    transition:
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .studio-card-hover:hover {
+    border-color: var(--border-strong);
+    background-color: var(--card-hover);
+  }
+
+  .studio-btn-primary {
+    background-color: var(--accent);
+    color: var(--accent-fg);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    transition:
+      background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms ease;
+  }
+
+  .studio-btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .studio-btn-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .studio-btn-secondary {
+    background-color: transparent;
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    transition:
+      background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .studio-btn-secondary:hover:not(:disabled) {
+    background-color: var(--card-hover);
+  }
+
+  .mono-btn-primary {
+    background-color: var(--accent);
+    color: var(--accent-fg);
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    transition:
+      background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 150ms ease;
+  }
+
+  .mono-btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+    border-color: var(--accent-hover);
+  }
+
+  .mono-btn-primary:active:not(:disabled) {
+    opacity: 0.9;
+  }
+
+  .mono-btn-primary:disabled {
+    background-color: var(--card-hover);
+    border-color: var(--border);
+    color: var(--text-dim);
+    cursor: not-allowed;
+  }
+
+  .mono-btn-secondary {
+    background-color: transparent;
+    color: var(--text);
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    transition:
+      background-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .mono-btn-secondary:hover:not(:disabled) {
+    background-color: var(--card-hover);
+  }
+
+  .mono-btn-secondary:disabled {
+    border-color: var(--border);
+    color: var(--text-dim);
+    cursor: not-allowed;
+  }
+
+  .obsidian-surface {
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .obsidian-elevated {
+    background-color: var(--card-hover);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+
+  .obsidian-hairline-divider {
+    border-color: var(--border);
+  }
+
+  .obsidian-slate-text {
+    color: var(--text-muted);
+  }
+
+  .obsidian-muted-text {
+    color: var(--text-dim);
+  }
+
+  .scarvex-card {
+    background-color: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    transition:
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .scarvex-card-hover:hover {
+    border-color: var(--border-strong);
+  }
+
+  .mono-skeleton {
+    background-color: var(--card-hover);
+    border: 1px solid var(--border);
+    animation: mono-skeleton-pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  }
+
+  .scarvex-stream-caret {
+    display: inline-block;
+    width: 0.42rem;
+    height: 1em;
+    margin-left: 0.2rem;
+    vertical-align: -0.15em;
+    background-color: var(--accent);
+    animation: scarvex-caret-blink 0.9s steps(2, start) infinite;
+  }
+}
+
+@keyframes scarvex-caret-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.15;
+  }
+}
+
+/* Monochrome Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #292929;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #52525B;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  ::-webkit-scrollbar {
+    width: 0px;
+    height: 0px;
+    display: none;
+  }
+  * {
+    scrollbar-width: none;
+  }
+}
+
+/* 3D Flashcard flip helpers */
+.perspective-1200 {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* =========================================================
+   SCARVEX Pure Monochrome Motion Utilities (Zero Neon Glows)
+   ========================================================= */
+@keyframes mono-skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes scarvex-orb-breathe {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.22);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(255, 255, 255, 0);
+  }
+}
+
+@keyframes scarvex-spin-slow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes scarvex-float {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.scarvex-dock-glass {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.scarvex-header-glass {
+  background: var(--surface);
+}
+
+@keyframes scarvex-grid-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.scarvex-ambient-grid {
+  background-image: none;
+}
+
+.scarvex-orb-glow {
+  animation: none;
+}
+
+.scarvex-orb-ring {
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  animation: scarvex-spin-slow 12s linear infinite;
+}
+
+.scarvex-card-interactive {
+  transition:
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scarvex-card-interactive:hover {
+  border-color: var(--border-strong);
+}
+
+.scarvex-card-interactive:active {
+  background-color: var(--card-hover);
+}
+
+.scarvex-shimmer-btn {
+  overflow: hidden;
+  transition:
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.scarvex-shimmer-btn:not(.fixed):not(.absolute):not(.sticky) {
+  position: relative;
+}
+
+.scarvex-shimmer-btn:active {
+  transform: scale(0.965);
+}
+
+.scarvex-float {
+  animation: scarvex-float 3.2s ease-in-out infinite;
+}
+
+/* =========================================================
+   SCARVEX 3D Perspective & Spatial Depth Animations
+   ========================================================= */
+@keyframes scarvex-gyro-3d-a {
+  0% {
+    transform: rotateX(64deg) rotateY(18deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(64deg) rotateY(18deg) rotateZ(360deg);
+  }
+}
+
+@keyframes scarvex-gyro-3d-b {
+  0% {
+    transform: rotateX(-58deg) rotateY(-24deg) rotateZ(360deg);
+  }
+  100% {
+    transform: rotateX(-58deg) rotateY(-24deg) rotateZ(0deg);
+  }
+}
+
+@keyframes scarvex-float-3d {
+  0%,
+  100% {
+    transform: perspective(900px) translateY(0px) rotateX(0deg) rotateY(0deg);
+  }
+  33% {
+    transform: perspective(900px) translateY(-4px) rotateX(4deg) rotateY(-5deg);
+  }
+  66% {
+    transform: perspective(900px) translateY(-2px) rotateX(-3deg) rotateY(5deg);
+  }
+}
+
+.scarvex-3d-stage {
+  perspective: 1100px;
+  transform-style: preserve-3d;
+}
+
+.scarvex-gyro-ring-a {
+  animation: scarvex-gyro-3d-a 5.5s linear infinite;
+  border: 1.5px solid #FFFFFF;
+}
+
+.scarvex-gyro-ring-b {
+  animation: scarvex-gyro-3d-b 7.5s linear infinite;
+  border: 1.5px solid #808080;
+}
+
+.scarvex-float-3d {
+  animation: scarvex-float-3d 4.6s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+.scarvex-3d-tile {
+  transform-style: preserve-3d;
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms ease;
+  will-change: transform;
+}
+
+.scarvex-3d-tile:hover {
+  transform: perspective(850px) translateY(-3px) rotateX(4deg) rotateY(-2.5deg);
+  border-color: #808080;
+}
+
+.scarvex-3d-tile:active {
+  transform: perspective(850px) scale(0.97) rotateX(6deg);
+}
+
+/* =========================================================
+   SCARVEX Cinematic 3D Motion Layer (Pure Monochrome)
+   ========================================================= */
+.c3d-particle-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.25;
+  will-change: transform;
+}
+
+.c3d-enabled main {
+  transform-style: flat;
+}
+
+.c3d-surface {
+  --c3d-rx: 0deg;
+  --c3d-ry: 0deg;
+  --c3d-rz: 0deg;
+  --c3d-tx: 0px;
+  --c3d-tz: 0px;
+  --c3d-ty: 0px;
+  --c3d-scale: 1;
+  --c3d-shine-x: 50%;
+  --c3d-shine-y: 50%;
+  --c3d-shine-op: 0;
+  --c3d-shadow-x: 0px;
+  --c3d-shadow-y: 10px;
+  position: relative;
+  transform-style: preserve-3d;
+  transform: perspective(1150px)
+    translate3d(var(--c3d-tx), var(--c3d-ty), var(--c3d-tz))
+    rotateX(var(--c3d-rx))
+    rotateY(var(--c3d-ry))
+    rotateZ(var(--c3d-rz))
+    scale3d(var(--c3d-scale), var(--c3d-scale), 1);
+  will-change: transform;
+}
+
+.c3d-surface::before {
+  content: none;
+}
+
+.c3d-hscroll-ready {
+  cursor: grab;
+}
+
+.c3d-hscroll-dragging,
+.c3d-hscroll-dragging * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+@keyframes c3d-cinematic-enter {
+  0% {
+    opacity: 0;
+    filter: blur(4px);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+}
+
+.c3d-reveal {
+  opacity: 0;
+  transition:
+    opacity 460ms cubic-bezier(0.16, 1, 0.3, 1) var(--c3d-stagger, 0ms),
+    filter 460ms cubic-bezier(0.16, 1, 0.3, 1) var(--c3d-stagger, 0ms);
+  filter: blur(3px);
+}
+
+.c3d-reveal.c3d-in-view {
+  opacity: 1;
+  filter: blur(0px);
+}
+
+.c3d-reveal.c3d-out-view {
+  opacity: 0.2;
+  filter: blur(1.5px);
+}
+
+@keyframes c3d-levitate-3d {
+  0%,
+  100% {
+    transform: perspective(900px) translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+  25% {
+    transform: perspective(900px) translate3d(0, -4px, 10px) rotateX(6deg) rotateY(-8deg) rotateZ(-1.2deg);
+  }
+  50% {
+    transform: perspective(900px) translate3d(0, -6px, 14px) rotateX(-4deg) rotateY(8deg) rotateZ(1.2deg);
+  }
+  75% {
+    transform: perspective(900px) translate3d(0, -2px, 6px) rotateX(3deg) rotateY(4deg) rotateZ(-0.6deg);
+  }
+}
+
+.c3d-levitate {
+  transform-style: preserve-3d;
+  animation: c3d-levitate-3d 6.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
+}
+
+@keyframes c3d-btn-kinetic {
+  0% {
+    transform: perspective(700px) translateZ(0px) scale3d(1, 1, 1);
+  }
+  32% {
+    transform: perspective(700px) translateZ(-12px) rotateX(8deg) scale3d(0.955, 0.955, 1);
+  }
+  68% {
+    transform: perspective(700px) translateZ(6px) rotateX(-3deg) scale3d(1.02, 1.02, 1);
+  }
+  100% {
+    transform: perspective(700px) translateZ(0px) rotateX(0deg) scale3d(1, 1, 1);
+  }
+}
+
+.c3d-btn-pulse {
+  animation: c3d-btn-kinetic 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes c3d-morph-loop {
+  0%,
+  100% {
+    transform: perspective(900px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1);
+  }
+  50% {
+    transform: perspective(900px) rotateX(5deg) rotateY(-6deg) scale3d(1.025, 0.985, 1);
+  }
+}
+
+[data-c3d="morph"] {
+  animation: c3d-morph-loop 5.8s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+.scarvex-mag-active {
+  translate: var(--mag-x, 0px) var(--mag-y, 0px);
+  will-change: translate;
+}
+
+@keyframes scarvex-panel-blur-in {
+  0% {
+    opacity: 0;
+    filter: blur(6px);
+    transform: translate3d(-6px, 0, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    filter: blur(0px);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.scarvex-panel-blur-in {
+  animation: scarvex-panel-blur-in 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes scarvex-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+}
+
+.scarvex-breathe {
+  animation: none;
+}
+
+/* Restrained Streak States (Zero Pulsing Neon Borders) */
+@keyframes scarvex-streak-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes scarvex-streak-pulse-subtle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes scarvex-streak-ring {
+  0%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.scarvex-streak-pulse,
+.scarvex-streak-pulse-subtle,
+.scarvex-streak-ring,
+.scarvex-streak-ring-delayed {
+  animation: none;
+}
+
+/* Print Stylesheet for A4 Landscape SCARVEX Master Achievement Certificate */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 0;
+  }
+
+  html,
+  body,
+  #root {
+    background: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  .scarvex-cert-print-root,
+  .scarvex-cert-print-root * {
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .scarvex-cert-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    max-width: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    z-index: 99999 !important;
+  }
+}
+
+/* =========================================================
+   SCARVEX Authentication Motion & Geometric Particles
+   ========================================================= */
+@keyframes scarvex-auth-particle-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+    opacity: var(--p-op, 0.08);
+  }
+  50% {
+    transform: translate3d(var(--p-dx, 10px), var(--p-dy, -16px), 0) rotate(var(--p-rot, 12deg));
+    opacity: calc(var(--p-op, 0.08) * 1.45);
+  }
+}
+
+@keyframes scarvex-auth-ripple-wave {
+  0% {
+    transform: translate(-50%, -50%) scale(0);
+    opacity: 0.38;
+  }
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes scarvex-auth-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes scarvex-auth-orbit-reverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes scarvex-auth-logo-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.45;
+  }
+  100% {
+    transform: translateX(180%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.scarvex-auth-particle {
+  animation: scarvex-auth-particle-float var(--p-dur, 14s) ease-in-out var(--p-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.scarvex-auth-ripple {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  animation: scarvex-auth-ripple-wave 540ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.scarvex-auth-orbit {
+  animation: scarvex-auth-orbit 5.2s linear infinite;
+  will-change: transform;
+}
+
+.scarvex-auth-orbit-rev {
+  animation: scarvex-auth-orbit-reverse 7.4s linear infinite;
+  will-change: transform;
+}
+
+.scarvex-auth-logo-sweep {
+  animation: scarvex-auth-logo-sweep 1.25s cubic-bezier(0.16, 1, 0.3, 1) 0.15s 1 forwards;
+  will-change: transform, opacity;
+}
+
+.scarvex-auth-glass {
+  background-color: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+.scarvex-input-shell {
+  transition:
+    border-color 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scarvex-input-shell:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c3d-particle-canvas,
+  .scarvex-auth-particle {
+    display: none !important;
+  }
+  .scarvex-mag-active {
+    translate: none !important;
+  }
+  .c3d-surface,
+  .c3d-reveal,
+  .c3d-levitate,
+  .c3d-btn-pulse,
+  .scarvex-panel-blur-in,
+  .scarvex-breathe,
+  .scarvex-streak-pulse,
+  .scarvex-streak-pulse-subtle,
+  .scarvex-streak-ring,
+  .scarvex-streak-ring-delayed,
+  .scarvex-auth-orbit,
+  .scarvex-auth-orbit-rev,
+  .scarvex-auth-logo-sweep,
+  .mono-skeleton {
+    transform: none !important;
+    filter: none !important;
+    opacity: 1 !important;
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

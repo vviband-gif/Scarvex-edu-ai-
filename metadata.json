@@ -1,0 +1,6 @@
+{
+  "name": "SCARVEX EDU AI",
+  "description": "Unified Obsidian Monochrome AI learning ecosystem with adaptive desktop, tablet, and mobile web experiences, real-time voice tutor, PDF workspace, spaced-repetition flashcards, randomized quiz engine, language coach, and cloud-synced offline study hub.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

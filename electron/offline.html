@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Offline — SCARVEX EDU AI</title>
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        min-height: 100vh;
+        background: #08080a;
+        color: #f4f4f2;
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .card {
+        width: 100%;
+        max-width: 420px;
+        background: #151519;
+        border: 1px solid #25252b;
+        border-radius: 10px;
+        padding: 32px 28px;
+        text-align: center;
+      }
+      .eyebrow {
+        font-family: 'Consolas', 'Courier New', monospace;
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        color: #606068;
+        margin-bottom: 10px;
+      }
+      h1 {
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        margin-bottom: 8px;
+      }
+      p {
+        font-size: 13px;
+        line-height: 1.5;
+        color: #92929a;
+        margin-bottom: 22px;
+      }
+      button {
+        height: 38px;
+        padding: 0 20px;
+        border-radius: 6px;
+        border: none;
+        background: #0a7aff;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #258bff;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="eyebrow">CONNECTION LOST</div>
+      <h1>Unable to load workspace</h1>
+      <p>
+        Check your internet connection and retry. Cached notes, flashcards, and local study tools remain available once connected.
+      </p>
+      <button type="button" id="retry-btn">Retry Connection</button>
+    </main>
+    <script>
+      document.getElementById('retry-btn').addEventListener('click', () => {
+        const params = new URLSearchParams(window.location.search);
+        const retryUrl = params.get('retry');
+        if (retryUrl && /^https?:\/\//i.test(retryUrl)) {
+          window.location.href = retryUrl;
+        } else {
+          window.location.reload();
+        }
+      });
+    </script>
+  </body>
+</html>

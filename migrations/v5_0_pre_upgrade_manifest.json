@@ -1,0 +1,43 @@
+{
+  "version": "5.0.0-pre-upgrade-backup",
+  "createdAt": "2026-12-15T01:09:39.594Z",
+  "databaseId": "ai-studio-0517969f-c4c9-43e6-967d-0287a99280eb",
+  "strategy": "non-destructive-additive",
+  "files": [
+    {
+      "path": "firestore.rules",
+      "bytes": 148148,
+      "sha256": "a2af774d77f92144ae55214c47af833d7e8ec2f21bea9f8ff152b224eadc825b"
+    },
+    {
+      "path": "firebase-blueprint.json",
+      "bytes": 79969,
+      "sha256": "00ae71f74906ec528826300766ec1d783c08c16ff7e0601e83fac059164efc1a"
+    },
+    {
+      "path": "firebase-applet-config.json",
+      "bytes": 535,
+      "sha256": "a14d0bf9e63eb22d4bd8b2de1a16cd82b86959fccc13bd6d1076ff132926539c"
+    },
+    {
+      "path": "server.ts",
+      "bytes": 79877,
+      "sha256": "898ef47b78c7d4097b57b3933811813fe80e58e86309c54abfc1f0b61b07ca94"
+    },
+    {
+      "path": "serverAiHelper.ts",
+      "bytes": 14934,
+      "sha256": "053dd3b62280e2f83baaad069b34cc4711a99e7786803c538b43cf6198aa49e4"
+    },
+    {
+      "path": "package.json",
+      "bytes": 1290,
+      "sha256": "ef5d36b604c6a6b5941152d59519cd596f88d20c1e3429e60839d4d84570df8d"
+    },
+    {
+      "path": ".env.example",
+      "bytes": 1499,
+      "sha256": "eca447038a7027f5d56ecfc0c5b5d40790afc37ad78ed77cbe3e60ef82bbeaf8"
+    }
+  ]
+}

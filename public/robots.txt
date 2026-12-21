@@ -1,0 +1,26 @@
+User-agent: *
+Allow: /
+Allow: /about
+Allow: /features
+Allow: /ai-study-assistant
+Allow: /ai-3d-learning-lab
+Allow: /student-tools
+Allow: /teacher-solutions
+Allow: /institution-solutions
+Allow: /faq
+Allow: /contact
+Allow: /blog
+Allow: /blog/
+Allow: /privacy-policy
+Allow: /terms
+Allow: /llms.txt
+Disallow: /api/
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /settings
+Disallow: /account
+Disallow: /profile
+Disallow: /verify/
+Disallow: /ws/
+
+Sitemap: https://scarvexeduai.ai.studio/sitemap.xml

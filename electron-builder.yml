@@ -1,0 +1,39 @@
+appId: com.scarvexlabs.eduai
+productName: SCARVEX EDU AI
+copyright: Copyright © 2026 SCARVEX LABS
+directories:
+  output: release/windows
+  buildResources: build-resources
+files:
+  - dist/**/*
+  - electron/**/*
+  - build-resources/icon.png
+  - package.json
+asar: true
+compression: normal
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: build-resources/icon.png
+  publisherName: SCARVEX LABS
+  verifyUpdateCodeSignature: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SCARVEX EDU AI
+  uninstallDisplayName: SCARVEX EDU AI
+  artifactName: SCARVEX_EDU_AI.exe
+portable:
+  artifactName: SCARVEX_EDU_AI_Portable.exe
+# Auto-update provider configuration (uncomment and fill with your own release host — NO secrets in git)
+# publish:
+#   provider: generic
+#   url: https://updates.scarvexeduai.ai.studio/windows/
