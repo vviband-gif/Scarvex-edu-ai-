@@ -43,7 +43,7 @@ jobs:
           java-version: '17'
 
       - name: Setup Android SDK & licenses
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Validate backend API URL
         id: config
