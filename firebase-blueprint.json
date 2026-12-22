@@ -408,7 +408,7 @@
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "requestType": { "type": "string", "enum": ["data_export", "data_deletion", "account_deactivation", "account_deletion", "consent_withdrawal", "grievance"] },
+        "requestType": { "type": "string", "enum": ["data_export", "data_correction", "data_deletion", "account_deactivation", "account_deletion", "consent_withdrawal", "grievance"] },
         "referenceCode": { "type": "string", "maxLength": 32, "pattern": "^SCX-PRV-[A-Z0-9]{6,10}$" },
         "status": { "type": "string", "enum": ["submitted", "in_review", "completed", "cancelled"] },
         "subject": { "type": "string", "minLength": 3, "maxLength": 160 },
@@ -418,6 +418,24 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "requestType", "referenceCode", "status", "subject", "details", "createdAt", "updatedAt"]
+    },
+    "ComplianceIncident": {
+      "title": "ComplianceIncident",
+      "description": "Admin-only record of a security, privacy, or child-safety incident and its response status.",
+      "type": "object",
+      "properties": {
+        "incidentId": { "type": "string", "maxLength": 64, "pattern": "^INC-[A-Z0-9\\-]+$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "category": { "type": "string", "enum": ["security", "privacy", "child_safety", "ai_safety", "availability", "other"] },
+        "summary": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "investigating", "contained", "resolved"] },
+        "reportedByUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reportedByEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["incidentId", "title", "severity", "category", "summary", "status", "reportedByUid", "createdAt", "updatedAt"]
     },
     "AiNotebook": {
       "title": "AiNotebook",
@@ -1420,6 +1438,10 @@
     "/v21_class_resources/{resourceId}": {
       "schema": { "$ref": "#/entities/V21ClassResource" },
       "description": "Searchable class resource library for notes, syllabi, formula sheets, and links."
+    },
+    "/compliance_incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/ComplianceIncident" },
+      "description": "Admin-only persistent security and privacy incident log."
     }
   }
 }

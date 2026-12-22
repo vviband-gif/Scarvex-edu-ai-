@@ -36,6 +36,7 @@ import {
 import { useStudy } from '../context/StudyContext';
 import { useLegal } from '../context/LegalContext';
 import { ProfilePersonalizationPanel } from './nextgen/ProfilePersonalizationPanel';
+import { UserPrivacyDashboard } from './UserPrivacyDashboard';
 import { auth, sendEmailVerification, sendPasswordResetEmail } from '../lib/firebase';
 import { runEcosystemAi } from '../lib/aiClient';
 import {
@@ -2545,10 +2546,13 @@ function SettingsLegalCard({ onNavigate }: { onNavigate: (section: NavSection) =
           [
             { id: 'terms', label: 'Terms & Conditions' },
             { id: 'privacy', label: 'Privacy Policy' },
-            { id: 'cookies', label: 'Cookie Policy' },
-            { id: 'ai_disclaimer', label: 'AI Disclaimer' },
             { id: 'child_safety', label: 'Child Safety' },
+            { id: 'parental_consent', label: 'Parental Consent' },
+            { id: 'cookies', label: 'Cookie Policy' },
+            { id: 'ai_disclaimer', label: 'AI Transparency' },
+            { id: 'data_retention', label: 'Data Retention' },
             { id: 'data_deletion', label: 'Data Deletion' },
+            { id: 'third_party_services', label: 'Third-Party Services' },
             { id: 'contact_grievance', label: 'Grievance Redressal' },
           ] as const
         ).map((doc) => (
@@ -2562,6 +2566,8 @@ function SettingsLegalCard({ onNavigate }: { onNavigate: (section: NavSection) =
           </button>
         ))}
       </div>
+
+      <UserPrivacyDashboard onNavigate={onNavigate} />
     </section>
   );
 }

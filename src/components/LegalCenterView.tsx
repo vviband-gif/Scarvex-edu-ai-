@@ -41,6 +41,7 @@ interface LegalCenterViewProps {
 
 const REQUEST_TYPE_LABELS: Record<PrivacyRequestType, string> = {
   data_export: 'Data Export (JSON)',
+  data_correction: 'Data Correction',
   data_deletion: 'Data Deletion',
   account_deactivation: 'Account Deactivation',
   account_deletion: 'Account Deletion',
@@ -363,7 +364,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       >
         {(
           [
-            { id: 'policies', label: 'All 10 Policies', icon: Scale },
+            { id: 'policies', label: 'All Policies (14)', icon: Scale },
             { id: 'privacy_cookies', label: 'Privacy & Cookies', icon: Cookie },
             { id: 'child_safety', label: 'Child & Student Safety', icon: Baby },
             {
@@ -648,9 +649,10 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   Submit Data Deletion / Account Deactivation / Account Deletion Request
                 </p>
 
-                <div className="grid gap-2 sm:grid-cols-3">
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {(
                     [
+                      { id: 'data_correction', label: 'Data Correction', icon: Settings2 },
                       { id: 'data_deletion', label: 'Data Deletion', icon: Trash2 },
                       { id: 'account_deactivation', label: 'Deactivation', icon: Lock },
                       { id: 'account_deletion', label: 'Account Deletion', icon: UserX },

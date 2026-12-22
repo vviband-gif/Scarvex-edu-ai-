@@ -88,3 +88,27 @@ Build succeeded - the applet is compiled
 $ rpc_action fax.DeployRules
 RPC action fax.DeployRules succeeded: {}
 ```
+
+### 5. Legal Compliance, Privacy & Child Protection Upgrade Verification
+- **Self-Hosted Fonts & Hardened CSP:** Removed external Google Fonts CDN `<link>` tags from `index.html`, imported local `@fontsource/dm-sans` and `@fontsource/jetbrains-mono` in `src/main.tsx`, and tightened `style-src` / `font-src` in `serverSecurity.ts` to `'self'` so visitor IP addresses are not disclosed to third-party font CDNs.
+- **Child Safety Defaults:** Updated `src/context/StudyContext.tsx` so `privacyLeaderboardOptIn` defaults to `false` (private by default) and `syncLeaderboard` strictly requires explicit opt-in (`=== true`).
+- **Firestore & RBAC Fixes:** Added `data_correction` to `privacy_requests`, created admin-only `/compliance_incidents/{incidentId}` rules, added scoped admin collectionGroup read for `privacy_requests`, deployed updated `firestore.rules`, and fixed `AdminControlCenterView.tsx` to query `user_permissions`, `reports`, and `user_profiles`.
+- **Cookie Consent Clarity:** Fixed `CookieConsentBanner.tsx` label from `"Accept Selected"` to `"Accept Optional"` with equal visual weight alongside `"Essential Only"`.
+- **Prompt-Injection & AI Controls:** Added `detectPromptInjection` and `sanitizeAiInput` helpers in `serverSecurity.ts` alongside server-side API key protection and untrusted-data wrapping.
+
+```text
+$ npx eslint firestore.rules
+(exit code 0, no warnings/errors)
+
+$ npx tsx --test tests/compliance.test.ts tests/security.test.ts tests/phoneAuth.test.ts
+# tests 23
+# pass 23
+# fail 0
+
+$ compile_applet
+Build succeeded - the applet is compiled
+
+$ lint_applet ($ tsc --noEmit)
+Linting completed successfully
+```
+

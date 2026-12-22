@@ -1846,6 +1846,11 @@ Rules:
     getConnectRuntimeStats,
     models: { primary: MODEL_PRIMARY, lightning: MODEL_LIGHTNING },
   });
+
+  // 16B. SCARVEX COMPLIANCE, PRIVACY INVENTORY, CAN-SPAM OPT-OUT & INCIDENT ROUTES
+  const { registerComplianceRoutes } = await import('./serverCompliance.ts');
+  registerComplianceRoutes(app);
+
   recordServerEvent('info', 'server_boot', `SCARVEX EDU AI server initialized on port ${PORT}`);
 
   const server = http.createServer(app);

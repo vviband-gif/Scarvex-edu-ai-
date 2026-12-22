@@ -17,10 +17,11 @@ import {
   Users,
   XCircle,
 } from 'lucide-react';
-import { collection, doc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, orderBy, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { useStudy } from '../context/StudyContext';
 import { auth, db } from '../lib/firebase';
 import { AdminSeoAuditPanel } from './AdminSeoAuditPanel';
+import { AdminCompliancePanel } from './AdminCompliancePanel';
 
 const ADMIN_EMAIL = 'vviband@gmail.com';
 
@@ -116,6 +117,7 @@ export function AdminControlCenterView() {
   const [moderationReports, setModerationReports] = useState<ModerationReportRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [adminTab, setAdminTab] = useState<'operations' | 'compliance'>('operations');
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -145,10 +147,14 @@ export function AdminControlCenterView() {
         setAuditLogs(Array.isArray(logJson.entries) ? logJson.entries : []);
       }
 
-      // Load Firestore Teacher Verification Requests & Moderation Reports
+      // Load Firestore Teacher Verification Requests (user_permissions) & Moderation Reports (reports)
       try {
         const trSnap = await getDocs(
-          query(collection(db, 'teacher_verification_requests'), orderBy('createdAt', 'desc'), limit(25)),
+          query(
+            collection(db, 'user_permissions'),
+            where('teacherVerificationStatus', '==', 'pending'),
+            limit(25),
+          ),
         );
         setTeacherRequests(
           trSnap.docs.map((d) => {
@@ -156,11 +162,11 @@ export function AdminControlCenterView() {
             return {
               id: d.id,
               userId: String(v.userId || d.id),
-              displayName: String(v.displayName || 'Educator'),
-              email: String(v.email || ''),
-              institution: String(v.institution || 'Not specified'),
-              subjectSpecialty: String(v.subjectSpecialty || 'General'),
-              status: String(v.status || 'pending'),
+              displayName: String(v.institutionName ? `Educator (${v.institutionName})` : 'Educator Applicant'),
+              email: '',
+              institution: String(v.institutionName || 'Not specified'),
+              subjectSpecialty: String(v.teacherNote || 'General').slice(0, 80),
+              status: String(v.teacherVerificationStatus || 'pending'),
             };
           }),
         );
@@ -170,7 +176,7 @@ export function AdminControlCenterView() {
 
       try {
         const mrSnap = await getDocs(
-          query(collection(db, 'moderation_reports'), orderBy('createdAt', 'desc'), limit(25)),
+          query(collection(db, 'reports'), orderBy('createdAt', 'desc'), limit(25)),
         );
         setModerationReports(
           mrSnap.docs.map((d) => {
@@ -224,26 +230,30 @@ export function AdminControlCenterView() {
     setActionBusy(`tr_${reqRow.id}`);
     setNotice(null);
     try {
-      await updateDoc(doc(db, 'teacher_verification_requests', reqRow.id), {
-        status: nextStatus,
-        reviewedBy: user?.uid || 'admin',
+      const ruleStatus = nextStatus === 'approved' ? 'approved' : 'revoked';
+      await updateDoc(doc(db, 'user_permissions', reqRow.userId), {
+        role: nextStatus === 'approved' ? 'teacher' : 'student',
+        verifiedTeacher: nextStatus === 'approved',
+        teacherVerificationStatus: ruleStatus,
+        canCreateClassrooms: nextStatus === 'approved',
+        canStartLiveClasses: nextStatus === 'approved',
         updatedAt: serverTimestamp(),
       });
       if (nextStatus === 'approved') {
         try {
-          await updateDoc(doc(db, 'connect_profiles', reqRow.userId), {
+          await updateDoc(doc(db, 'user_profiles', reqRow.userId), {
             role: 'teacher',
-            isVerifiedTeacher: true,
+            verifiedTeacher: true,
             updatedAt: serverTimestamp(),
           });
         } catch {
-          // connect_profiles doc may not exist yet
+          // user_profiles doc may not exist yet
         }
       }
       setTeacherRequests((prev) =>
-        prev.map((r) => (r.id === reqRow.id ? { ...r, status: nextStatus } : r)),
+        prev.map((r) => (r.id === reqRow.id ? { ...r, status: ruleStatus } : r)),
       );
-      setNotice(`Marked ${reqRow.displayName}'s teacher verification request as ${nextStatus}.`);
+      setNotice(`Marked ${reqRow.displayName}'s teacher verification request as ${ruleStatus}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update teacher request.');
     } finally {
@@ -255,9 +265,8 @@ export function AdminControlCenterView() {
     setActionBusy(`mr_${reportId}`);
     setNotice(null);
     try {
-      await updateDoc(doc(db, 'moderation_reports', reportId), {
+      await updateDoc(doc(db, 'reports', reportId), {
         status: nextStatus,
-        reviewedBy: user?.uid || 'admin',
         updatedAt: serverTimestamp(),
       });
       setModerationReports((prev) =>
@@ -329,7 +338,34 @@ export function AdminControlCenterView() {
         </div>
       )}
 
-      {loading && !overview ? (
+      <div className="flex flex-wrap gap-2 border-b border-[var(--border-hairline)] pb-3">
+        <button
+          type="button"
+          onClick={() => setAdminTab('operations')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+            adminTab === 'operations'
+              ? 'border-[#0A7AFF] bg-[#0A7AFF]/15 text-[var(--text-primary)]'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          Operations &amp; SEO
+        </button>
+        <button
+          type="button"
+          onClick={() => setAdminTab('compliance')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+            adminTab === 'compliance'
+              ? 'border-[#0A7AFF] bg-[#0A7AFF]/15 text-[var(--text-primary)]'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          Compliance &amp; Privacy
+        </button>
+      </div>
+
+      {adminTab === 'compliance' ? (
+        <AdminCompliancePanel />
+      ) : loading && !overview ? (
         <div className="p-10 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
           <Loader2 className="w-4 h-4 animate-spin text-[#D0D0D0]" />
           Loading live server metrics...

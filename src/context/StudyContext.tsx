@@ -1015,7 +1015,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       badgeMap?: Record<string, UserBadgeRecord>,
     ) => {
       if (!canSync) return;
-      if (prof.privacyLeaderboardOptIn === false) return;
+      if (prof.privacyLeaderboardOptIn !== true) return;
       const bMap = badgeMap ?? userBadgesRef.current;
       const unlockedList = Object.values(bMap).sort((a, b) => b.unlockedAtMs - a.unlockedAtMs);
       const badgeCount = unlockedList.length;
@@ -1277,6 +1277,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             badges: [],
             offlineMode: false,
             preferredLanguage: 'English',
+            privacyLeaderboardOptIn: false,
           };
           if (canWriteCloud) {
             try {
@@ -1353,7 +1354,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
             subjects: Array.isArray(data.subjects)
               ? data.subjects.filter((s: unknown): s is string => typeof s === 'string').slice(0, 15)
               : [],
-            privacyLeaderboardOptIn: data.privacyLeaderboardOptIn !== false,
+            privacyLeaderboardOptIn: data.privacyLeaderboardOptIn === true,
             highContrastMode: Boolean(data.highContrastMode),
             phoneE164: typeof data.phoneE164 === 'string' ? data.phoneE164 : '',
             phoneCountryCode: typeof data.phoneCountryCode === 'string' ? data.phoneCountryCode : '',
@@ -2096,7 +2097,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               ...cleanPatch,
               updatedAt: serverTimestamp(),
             });
-            if (cleanPatch.displayName !== undefined && updated.privacyLeaderboardOptIn !== false) {
+            if (cleanPatch.displayName !== undefined && updated.privacyLeaderboardOptIn === true) {
               await syncLeaderboard(updated, true);
             }
           } catch (err) {

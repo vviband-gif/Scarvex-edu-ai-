@@ -606,7 +606,7 @@ service cloud.firestore {
         ])
         && data.ownerId == userId
         && data.requestType in [
-          'data_export', 'data_deletion', 'account_deactivation',
+          'data_export', 'data_correction', 'data_deletion', 'account_deactivation',
           'account_deletion', 'consent_withdrawal', 'grievance'
         ]
         && isValidString(data.referenceCode, 10, 32)
@@ -3080,6 +3080,55 @@ service cloud.firestore {
       allow delete: if isValidId(resourceId)
         && isSignedIn()
         && (resource.data.uploaderId == request.auth.uid || isTeacherOrAdminV21());
+    }
+
+    // 41. Admin-Only Scoped CollectionGroup Read for Privacy & Grievance Requests
+    match /{path=**}/privacy_requests/{requestId} {
+      allow list: if isAdmin() && resource.data.ownerId is string && request.query.limit <= 60;
+    }
+
+    // 42. Admin-Only Persistent Security & Privacy Incident Register
+    match /compliance_incidents/{incidentId} {
+      function isValidComplianceIncident(data, iid) {
+        return data.keys().hasAll([
+            'incidentId', 'title', 'severity', 'category', 'summary',
+            'status', 'reportedByUid', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'incidentId', 'title', 'severity', 'category', 'summary',
+            'status', 'reportedByUid', 'reportedByEmail', 'createdAt', 'updatedAt'
+          ])
+          && data.incidentId == iid
+          && iid.matches('^INC-[A-Z0-9\\-]+$')
+          && isValidString(data.title, 3, 160)
+          && data.severity in ['low', 'medium', 'high', 'critical']
+          && data.category in ['security', 'privacy', 'child_safety', 'ai_safety', 'availability', 'other']
+          && isValidString(data.summary, 5, 2000)
+          && data.status in ['open', 'investigating', 'contained', 'resolved']
+          && isValidId(data.reportedByUid)
+          && (!('reportedByEmail' in data) || isValidString(data.reportedByEmail, 0, 160))
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(incidentId) && isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 60;
+      allow create: if isValidId(incidentId)
+        && isAdmin()
+        && isValidComplianceIncident(incoming(), incidentId)
+        && incoming().reportedByUid == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(incidentId)
+        && isAdmin()
+        && isValidComplianceIncident(incoming(), incidentId)
+        && incoming().incidentId == existing().incidentId
+        && incoming().reportedByUid == existing().reportedByUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summary', 'severity', 'updatedAt']);
+      allow delete: if false;
     }
   }
 }

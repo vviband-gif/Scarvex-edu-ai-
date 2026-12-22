@@ -1,14 +1,18 @@
 export type LegalDocId =
   | 'terms'
   | 'privacy'
-  | 'cookies'
-  | 'acceptable_use'
-  | 'ai_disclaimer'
-  | 'copyright_ip'
-  | 'data_deletion'
-  | 'account_deactivation'
   | 'child_safety'
-  | 'contact_grievance';
+  | 'parental_consent'
+  | 'cookies'
+  | 'ai_disclaimer'
+  | 'data_retention'
+  | 'data_deletion'
+  | 'security_incident_response'
+  | 'acceptable_use'
+  | 'third_party_services'
+  | 'contact_grievance'
+  | 'copyright_ip'
+  | 'account_deactivation';
 
 export interface LegalDocumentData {
   docId: LegalDocId;
@@ -26,20 +30,27 @@ export interface LegalDocumentData {
 export const AI_DISCLAIMER_TEXT =
   'SCARVEX EDU AI uses artificial intelligence to support learning. AI-generated information may occasionally be inaccurate or incomplete. Students should verify important information using reliable educational resources. AI assistance is intended to support learning, not replace teachers, textbooks or independent thinking.';
 
+export const DPDP_COMMENCEMENT_NOTICE =
+  'India DPDP Act 2023 Timeline: Under notified rules, substantive processing obligations of India’s Digital Personal Data Protection Act, 2023 (including certain parental-consent and Data Principal rights provisions) are scheduled to commence on 13 May 2027. SCARVEX EDU AI adopts privacy-by-design controls ahead of that date and does not claim that the entire statutory framework is already in force today.';
+
 export const LEGAL_REVIEW_NOTICE =
-  'Pre-Publication Notice: Bracketed items such as [LEGAL_ENTITY_NAME], [REGISTERED_ADDRESS], [PRIVACY_CONTACT_EMAIL], and [GRIEVANCE_OFFICER_NAME] are operator placeholders. Before commercial publication, SCARVEX LABS should populate all entity details and have these documents reviewed by a qualified Indian legal professional.';
+  'Pre-Publication Notice: Built by SCARVEX LABS (Founder & Creator: Vignesh). Bracketed items such as [LEGAL_ENTITY_NAME], [REGISTERED_ADDRESS], [PRIVACY_CONTACT_EMAIL], and [GRIEVANCE_OFFICER_NAME] are operator placeholders. This document is technical readiness guidance—not official legal certification. Qualified legal counsel should review and finalize all entity details before commercial publication.';
 
 export const LEGAL_DOC_ORDER: LegalDocId[] = [
-  'terms',
   'privacy',
-  'cookies',
-  'acceptable_use',
-  'ai_disclaimer',
-  'copyright_ip',
-  'data_deletion',
-  'account_deactivation',
+  'terms',
   'child_safety',
+  'parental_consent',
+  'cookies',
+  'ai_disclaimer',
+  'data_retention',
+  'data_deletion',
+  'security_incident_response',
+  'acceptable_use',
+  'third_party_services',
   'contact_grievance',
+  'copyright_ip',
+  'account_deactivation',
 ];
 
 export const DEFAULT_LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocumentData> = {
@@ -135,71 +146,62 @@ For questions regarding these Terms or to lodge a formal grievance, please use t
       'Explains what student data SCARVEX EDU AI collects, why we process it, actual third-party providers used, security safeguards, and your rights under India’s DPDP Act, 2023.',
     studentSummary:
       'We only collect the info needed to run your study account, save your notes, track XP/badges, and issue your certificate. We never sell your data or show targeted ads to students, and you can export or delete your data anytime.',
-    bodyMarkdown: `## 1. Overview and Legal Framework
-This Privacy Policy explains how [LEGAL_ENTITY_NAME] (operating **SCARVEX EDU AI** under **SCARVEX LABS**) collects, uses, stores, protects, and shares personal data. It is designed primarily around India’s **Digital Personal Data Protection Act, 2023 (DPDP Act)**, the **Digital Personal Data Protection Rules, 2025 (DPDP Rules)**, and the **Information Technology Act, 2000** (including applicable cybersecurity rules).
+    bodyMarkdown: `## 1. Overview and Multi-Jurisdictional Framework
+This Privacy Policy explains how **SCARVEX EDU AI** (created by **Vignesh**, made by **SCARVEX LABS**, operated by [LEGAL_ENTITY_NAME]) collects, uses, stores, protects, and shares personal data.
+
+- **India (DPDP Act 2023)**: Designed around India’s Digital Personal Data Protection Act, 2023 and notified DPDP Rules. ${DPDP_COMMENCEMENT_NOTICE}
+- **European Union (GDPR)**: Transparent processing notices, documented lawful bases (consent, contract performance, and legitimate security interest), data minimization, access/rectification/erasure/portability controls, and explicit opt-in cookie controls.
+- **California (CIPA & Privacy)**: We do **not** run third-party session replay, keystroke loggers, hidden call/chat wiretapping, or advertising pixels. Passwords, auth tokens, private student messages, and uploaded documents are excluded from operational logs. Counsel should verify any future third-party chat or analytics widgets prior to activation.
+- **United States (CAN-SPAM)**: Transactional emails (security alerts, password resets, consent notices) are strictly separated from optional promotional updates. Promotional emails require explicit opt-in, display accurate sender identity, include a valid postal address placeholder ([REGISTERED_ADDRESS]) once finalized, and honor functional one-click unsubscribe/opt-out requests.
 
 ## 2. Information Collected
 Depending on how you use SCARVEX EDU AI, we collect and store the following categories of personal data:
 - **Name and Profile Information**: Display name, preferred language, study goals, and age-group classification (for under-18 parental consent compliance).
-- **Email Address**: Used for account login, email verification, guardian consent records, and privacy/grievance notices.
+- **Email Address & Optional Phone Status**: Used for account login, email verification, optional SMS OTP verification (HMAC-hashed when configured), guardian consent records, and privacy/grievance notices.
 - **Account Authentication Information**: Firebase Auth user ID (UID), authentication provider metadata (email/password, Google, or phone sign-in status), and email verification status. We never store plaintext passwords.
 - **Learning Progress**: Daily study goals, focus session progress, flashcards, SM-2 spaced-repetition intervals, study planner events, and saved notes.
-- **XP, Badges and Achievements**: Verified XP transaction logs, daily learning streak records, unlocked badges, and public leaderboard scores (display name and study metrics only—never your email address).
+- **XP, Badges and Achievements**: Verified XP transaction logs, daily learning streak records, unlocked badges, and opt-in public leaderboard scores (display name and study metrics only—never your email address). Leaderboards are **private by default** until you explicitly opt in.
 - **Quiz Results and Certificates**: Practice quiz attempts, scores, Master Achievement Certificate records, unique Certificate IDs, and public verification records containing your certificate name and badge completion status.
-- **Uploaded Learning Materials**: Study notes, flashcards, and PDF text/annotations you choose to save in your workspace, as well as prompts submitted to the AI Tutor.
+- **Uploaded Learning Materials**: Study notes, flashcards, images, audio, and PDF text/annotations you choose to save in your workspace, as well as prompts submitted to the AI Tutor.
 - **User Preferences**: Theme settings, offline mode preference, certificate style preferences, cookie choices, and optional communication consent flags.
 - **Device and Technical Information**: Browser type, viewport/device class (mobile, tablet, desktop) for responsive layout switching, and basic request metadata necessary to deliver the web application.
-- **Necessary Application Logs**: Server health, error diagnostics, rate-limit events, and security audit logs (including immutable consent timestamps) required to keep the platform reliable and secure.
+- **Font Hosting**: Fonts (**DM Sans** and **JetBrains Mono**) are **self-hosted locally** inside the application bundle so visitor IP addresses are not leaked to external font CDNs.
+- **Necessary Application Logs**: Server health, redacted error diagnostics, rate-limit events, and security audit logs (including immutable consent timestamps) required to keep the platform reliable and secure.
 
-## 3. How Information Is Used
-We process personal data strictly for specific, lawful educational purposes:
-- **Account Management**: Creating, authenticating, verifying, and securing your student account.
-- **Personalized Learning**: Saving study notes, flashcards, daily goals, and adaptive review schedules across devices.
-- **AI-Powered Educational Assistance**: Forwarding your study questions or uploaded study excerpts to our AI provider to generate explanations, quizzes, and study packs.
-- **Progress Tracking**: Calculating daily streaks, XP milestones, badge unlocks, and leaderboard rankings.
-- **Certificate Generation and Verification**: Validating 100% badge completion on the server, issuing unique Certificate IDs, and serving QR verification lookups.
-- **Security and Fraud Prevention**: Preventing unauthorized access, duplicate reward farming, and forged certificates.
-- **Technical Support**: Responding to support inquiries, privacy requests, and grievance tickets.
-- **Improving Platform Reliability**: Monitoring application uptime, API error rates, and performance. Optional analytics remain disabled unless you explicitly opt in.
+## 3. Lawful Basis & How Information Is Used
+- **Contract / Service Delivery**: Creating accounts, saving notes/flashcards/study plans, running virtual 3D lab reports, issuing earned certificates, and delivering requested AI study explanations.
+- **Explicit Consent**: Optional analytics storage, optional preference cookies, public leaderboard participation, promotional/newsletter communications, and verifiable parent/guardian consent for learners under 18.
+- **Legitimate Security Interest / Legal Obligation**: Rate limiting, fraud prevention, immutable consent logs, security incident detection, abuse reporting, and responding to lawful grievance requests.
 
 ## 4. Data Protection and Security Safeguards
 We implement layered technical and organizational measures proportionate to student data sensitivity:
-- **Encryption in Transit and at Rest**: Traffic uses HTTPS/TLS encryption in transit, and cloud database storage is encrypted at rest by Google Cloud / Firebase infrastructure where supported.
-- **Secure Authentication**: Managed via Firebase Authentication with verified session tokens.
-- **Role-Based Access Control (RBAC)**: Strict Firestore security rules isolate private student records by authenticated UID and restrict administrative policy publishing to verified authorized administrators.
-- **Restricted Administrator Access**: Administrative controls are gated behind verified credentials and logged updates.
-- **Secure API Communication**: AI API keys are kept strictly server-side behind Express proxy routes and never exposed in browser code.
-- **Database Security**: Schema validation, immutable consent logs, deduplicated XP transactions, and default-deny Firestore security rules.
-- **Backup and Recovery Procedures**: Managed cloud persistence with recovery safeguards; deleted records are purged from active stores and phased out of backups per retention cycles.
-- **Security Incident Management**: Procedures to investigate, contain, remediate, and notify affected users and relevant authorities (including CERT-In and the Data Protection Board of India) as required by Indian law.
+- **Encryption in Transit and at Rest**: Traffic uses HTTPS/TLS in transit; Google Cloud / Firebase encrypts stored cloud records at rest where supported.
+- **Self-Hosted Webfonts & Hardened CSP**: Strict Content Security Policy blocks unexpected external script/font origins and prevents visitor IP disclosure to Google Fonts CDN.
+- **Role-Based Access Control (RBAC)**: Least-privilege Firestore security rules isolate private student records by authenticated UID and restrict administrative dashboards, policy publishing, and incident registers to verified admins.
+- **Server-Side AI Proxy & Key Protection**: AI API keys remain strictly server-side in environment variables and are never sent to browser clients.
+- **Prompt-Injection & File Isolation**: User inputs and uploaded document excerpts are validated, size-limited, sanitized, and wrapped in untrusted-data delimiters before reaching AI models.
+- **Database Security & Logging**: Strict schema validation, immutable consent logs, deduplicated XP transactions, default-deny Firestore security rules, and redacted error responses.
 
-## 5. Actual Third-Party Services Disclosed
-We believe in complete transparency. SCARVEX EDU AI does **not** sell student personal data. However, to deliver the platform, specific data is processed by the following actual service providers:
-- **AI API Provider — Google Gemini API (Google LLC)**: Processes study prompts, AI Tutor conversations, and study text/PDF excerpts you submit to generate educational responses.
-- **Cloud Hosting Provider — Google Cloud Run (Google Cloud)**: Hosts the application server and handles incoming HTTPS requests and runtime logs.
-- **Authentication Provider — Firebase Authentication (Google LLC)**: Manages student sign-in, session tokens, email verification, and password resets.
-- **Database Provider — Google Cloud Firestore (Google LLC)**: Stores account profiles, notes, flashcards, quizzes, XP/badges, certificates, consent logs, and privacy requests.
-- **Client-Side Local Storage (Your Browser)**: Stores offline flashcard caches, theme/cookie preferences, and local study state on your device.
-- **Analytics Services**: Currently **no third-party advertising trackers** are integrated. Any optional product analytics remain strictly off unless you explicitly enable Optional Analytics cookies in Privacy & Cookies settings.
-- **File Storage Services**: Uploaded PDF study text and metadata are stored in Firestore (within your private user collection) and processed transiently during AI study pack generation; no third-party ad network receives your files.
+## 5. Actual Third-Party Services & International Transfers
+SCARVEX EDU AI does **not** sell student personal data. Core infrastructure providers are documented in our dedicated **Third-Party Services Disclosure** policy (Google Gemini API, Firebase Authentication, Google Cloud Firestore, Google Cloud Run, and optional user-configured SMS OTP providers). Cross-border processing by cloud providers is governed by provider Data Processing Agreements (DPAs) and Standard Contractual Clauses where applicable; formal Transfer Impact Assessments remain subject to operator legal review before commercial launch.
 
 ## 6. Public Surfaces vs. Private Data
-- **Public Certificate Verification**: Scanning a certificate QR code displays only the certificate status, Certificate ID, printed student name, achievement statement, badge completion percentage, and issue date. Private email addresses, notes, quizzes, and account details are **never** exposed on public verification pages.
-- **Leaderboard**: Displays your chosen display name, XP, level, streak, and badge count—never your email address or private records.
+- **Public Certificate Verification**: Displays only certificate status, Certificate ID, printed student name, achievement statement, badge completion percentage, and issue date. Emails, phone numbers, and private study logs are never exposed.
+- **Leaderboard**: **Private (opted out) by default.** Only opted-in learners appear with chosen display name and study metrics—never email addresses, phone numbers, or private records.
 
 ## 7. Children’s and Students’ Data
-We do not knowingly engage in behavioral tracking, behavioral monitoring, or targeted advertising directed at children under 18. Under-18 accounts require verifiable parent or legal guardian consent in accordance with our Child and Student Safety Policy.
+We do not knowingly engage in behavioral tracking, behavioral monitoring, or targeted advertising directed at children under 18. Profiles are private by default and under-18 accounts require verifiable parent or legal guardian consent in accordance with our **Child Safety Policy** and **Parental Consent Policy**.
 
-## 8. Your Privacy Rights (India DPDP Act, 2023)
-As a Data Principal, you have the right to:
-- **Access Personal Information**: View and download a machine-readable JSON export of your account and study records inside the Legal & Privacy Center.
-- **Correct Inaccurate Information**: Update your display name, preferences, and study records directly or request correction via support.
-- **Withdraw Consent**: Withdraw optional cookie or communication consent—or broader platform consent—at any time with the same ease as giving consent.
-- **Request Data or Account Deletion**: Submit a Data Deletion, Account Deactivation, or Account Deletion request directly inside the Legal & Privacy Center.
-- **Grievance Redressal**: Contact our Privacy Team at [PRIVACY_CONTACT_EMAIL] or our Grievance Officer at [GRIEVANCE_OFFICER_EMAIL], and escalate unresolved privacy complaints to the Data Protection Board of India once operational.
+## 8. Your Privacy Rights
+You have the right to:
+- **Access & Data Portability**: Download a machine-readable JSON export of your account and study records in **Profile & Settings → Privacy & Security** or the **Legal & Privacy Center**.
+- **Correct Inaccurate Information**: Edit profile fields directly or submit a **Data Correction** request (\`SCX-PRV-XXXXXX\`).
+- **Withdraw Consent & Unsubscribe**: Withdraw cookie, leaderboard, or promotional communication consent (CAN-SPAM opt-out) anytime with equal ease as opting in.
+- **Request Data or Account Deletion**: Submit a Data Deletion, Account Deactivation, or Account Deletion request directly inside the app.
+- **Grievance Redressal**: Contact our Privacy Team at [PRIVACY_CONTACT_EMAIL] or Grievance Officer at [GRIEVANCE_OFFICER_EMAIL], and escalate unresolved complaints to the relevant supervisory authority (such as the Data Protection Board of India once operational, or applicable EU Data Protection Authorities).
 
 ## 9. Retention and Contact
-We retain personal data only as long as your account remains active or as required to fulfill educational services, verify valid certificates, maintain legal consent audit trails, or comply with Indian law. Contact: [PRIVACY_CONTACT_EMAIL] | [LEGAL_ENTITY_NAME], [REGISTERED_ADDRESS].`,
+Retention windows are detailed in our **Data Retention Policy**. Contact: [PRIVACY_CONTACT_EMAIL] | SCARVEX LABS (Founder: Vignesh) | [LEGAL_ENTITY_NAME], [REGISTERED_ADDRESS].`,
   },
 
   cookies: {
@@ -248,86 +250,77 @@ Questions about cookies or browser storage may be sent to [PRIVACY_CONTACT_EMAIL
 
   acceptable_use: {
     docId: 'acceptable_use',
-    title: 'Acceptable Use Policy',
-    shortTitle: 'Acceptable Use',
-    version: 'v1.0.0',
-    lastUpdated: '2026-05-01',
-    category: 'Core Legal',
+    title: 'Community Guidelines',
+    shortTitle: 'Community',
+    version: 'v1.1.0',
+    lastUpdated: '2026-12-21',
+    category: 'Safety & AI',
     summary:
-      'Sets clear behavioral, technical, and academic integrity standards to keep SCARVEX EDU AI safe, fair, and reliable for all learners.',
+      'Sets respectful behavior, anti-bullying, safe messaging, reporting/moderation, technical security, and academic integrity standards across SCARVEX EDU AI.',
     studentSummary:
-      'Be respectful, study honestly, do not cheat or fake badges/certificates, and do not try to hack, spam, or upload harmful files.',
+      'Be kind and respectful, study honestly, never bully or share private info in chats or forums, and report unsafe content right away.',
     bodyMarkdown: `## 1. Purpose
-This Acceptable Use Policy ("AUP") protects students, educators, and the technical integrity of **SCARVEX EDU AI**. It applies to every user accessing the platform, whether signed in or in guest preview mode.
+These **Community Guidelines** (Acceptable Use Policy) protect students, teachers, and the integrity of **SCARVEX EDU AI**. They apply to every user in personal workspaces, study rooms, classrooms, forums, messages, leaderboards, and live meetings.
 
-## 2. Permitted Educational Use
-You may use SCARVEX EDU AI to:
-- Study academic subjects, practice quizzes, and build spaced-repetition flashcard decks.
+## 2. Respectful Conduct & Safe Messaging
+- Treat classmates, teachers, and moderators with respect. Harassment, bullying, hate speech, threats, impersonation, or sexualized content are strictly prohibited.
+- Do not ask minors for phone numbers, home addresses, school IDs, financial details, passwords, or private photos.
+- Use **Block** and **Report** tools immediately if someone makes you feel unsafe. Reports are logged in our moderation queue (\`reports\`) for review by verified educators and administrators.
+
+## 3. Permitted Educational Use
+- Study academic subjects, practice quizzes, build spaced-repetition flashcard decks, and collaborate honestly in classrooms and study rooms.
 - Summarize and analyze personal study notes and lawfully obtained PDFs.
-- Track study streaks, earn genuine badges, participate fairly in leaderboards, and verify earned Master Achievement Certificates.
+- Earn badges, streaks, and Master Achievement Certificates through genuine effort.
 
-## 3. Prohibited Technical & Security Misuse
+## 4. Prohibited Technical & Security Misuse
 You must **not**:
 - Probe, scan, reverse-engineer, or attempt to bypass authentication, Firestore security rules, server-side rate limits, or API protections.
 - Manipulate XP transactions, badge records, streak counters, leaderboard scores, or certificate verification records.
 - Deploy automated bots, scrapers, or bulk query scripts against SCARVEX EDU AI or public verification endpoints.
-- Upload viruses, malicious scripts, corrupted payloads, or excessively large automated traffic designed to degrade availability.
-
-## 4. Prohibited Content & Conduct
-You must **not** upload, generate, or share:
-- Unlawful, hateful, harassing, sexually explicit, violent, or child-endangering material.
-- Personal data of other students, teachers, or third parties without lawful permission.
-- Copyrighted textbooks, leaked examination papers, or proprietary materials you do not have the right to upload.
-- Prompt-injection attacks aimed at forcing AI features to produce harmful, unsafe, or abusive outputs.
+- Upload malware, executable scripts, corrupted payloads, or prompt-injection attacks aimed at forcing AI features to produce harmful or unsafe outputs.
 
 ## 5. Academic Integrity
-- Use AI explanations to learn concepts and check your understanding.
-- Do not submit AI-generated answers as your own unaided work during restricted exams, graded assessments, or assignments where AI assistance is prohibited by your institution.
+- Use AI explanations to understand concepts—not to cheat on restricted exams or graded assessments where AI tools are prohibited.
 - Never misrepresent a SCARVEX EDU AI Master Achievement Certificate as a government-accredited degree or university transcript.
 
-## 6. Enforcement
-Violations of this AUP may result in content removal, XP or certificate revocation, temporary suspension, or permanent account termination, and—where legally required—reporting to appropriate Indian law enforcement or safety authorities. Report suspected abuse to [SUPPORT_EMAIL] or via Grievance Redressal.`,
+## 6. Moderation & Enforcement
+Violations may result in content removal, message restrictions, XP or certificate revocation, temporary suspension, or permanent account termination, and—where legally required—reporting to appropriate safety or law-enforcement authorities. Report abuse via the in-app **Report** button, **Grievance Redressal**, or [SUPPORT_EMAIL].`,
   },
 
   ai_disclaimer: {
     docId: 'ai_disclaimer',
-    title: 'AI Usage and Disclaimer Policy',
-    shortTitle: 'AI Disclaimer',
-    version: 'v1.0.0',
-    lastUpdated: '2026-05-01',
+    title: 'AI Transparency Policy',
+    shortTitle: 'AI Transparency',
+    version: 'v1.1.0',
+    lastUpdated: '2026-12-21',
     category: 'Safety & AI',
     summary:
-      'Explains how SCARVEX EDU AI generates AI study assistance, mandatory accuracy disclaimers, human verification duties, and responsible student use.',
+      'Explains how SCARVEX EDU AI uses Google Gemini behind server-side protections, input validation, prompt-injection safeguards, file-content isolation, retention review, and student accuracy disclaimers.',
     studentSummary:
-      'AI is a smart study helper, not a teacher or textbook. It can make mistakes, so always verify important answers before exams or assignments.',
+      'AI is a study helper, not a teacher or textbook. Your prompts go through our secure server (keys never touch your browser), uploaded files are isolated as untrusted data, and you should always verify important answers.',
     bodyMarkdown: `## 1. Mandatory AI Learning Disclaimer
 ${AI_DISCLAIMER_TEXT}
 
-## 2. How AI Features Work on SCARVEX EDU AI
-SCARVEX EDU AI integrates the **Google Gemini API** through secure server-side routes to power features including:
-- SCARVEX AI Tutor and subject explainers.
-- Automated flashcard and practice quiz generation.
-- PDF study packs, key-concept summaries, and study roadmap suggestions.
+## 2. How AI Features Work & Server-Side Key Protection
+SCARVEX EDU AI connects to the **Google Gemini API** exclusively through server-side Express proxy routes (\`/api/*\`). Private API keys are stored only in server environment variables and are **never** exposed in browser bundles or local storage.
 
-When you submit a prompt or request a study pack from an uploaded document, the relevant text is transmitted securely to the AI model solely to produce your requested educational response.
+## 3. Input Validation, Prompt-Injection & File-Content Isolation
+To reduce misuse and model manipulation:
+- **Length & Type Validation**: Prompts, notes, and uploaded file types (verified via magic bytes for images, PDFs, and audio) are strictly validated and rate-limited server-side.
+- **Prompt-Injection Defenses**: Input guards detect and neutralize instruction-override patterns before prompts reach the model.
+- **File-Content Isolation**: Uploaded PDF excerpts, notes, and external study text are wrapped inside explicit untrusted-data boundaries so embedded text cannot hijack system instructions.
+- **Output Safety Checks**: Generated outputs are rendered safely via React escaping (no raw unsanitized HTML injection) and subject to model safety filters.
 
-## 3. Known Limitations of Artificial Intelligence
-Students, parents, and educators should understand that generative AI models:
-- **May Hallucinate or Err**: AI can produce plausible-sounding but incorrect formulas, historical dates, legal rules, scientific facts, or code.
-- **May Be Incomplete or Outdated**: Syllabus changes, newly updated exam patterns, and specialized local curricula may not always be reflected accurately.
-- **Do Not Replace Human Educators**: AI cannot substitute for teachers, professors, school counselors, or independent critical thinking.
+## 4. Data Retention Review for AI Prompts
+Prompts and study excerpts submitted to the AI Tutor are transmitted solely to produce your requested study response. Commercial API data-retention and training opt-out guarantees depend on the active **Google Gemini API** billing tier configured by the operator; operators should verify paid/enterprise zero-training API terms prior to scaling with student data. Do not enter government IDs, banking info, passwords, or medical records into AI prompts.
 
-## 4. Not Professional Advice
-SCARVEX EDU AI is strictly an educational study platform. AI outputs must **never** be relied upon as medical, mental-health, legal, financial, career-guarantee, or emergency advice.
-
-## 5. Student Responsibility & Verification
-Before relying on any AI output for exams, homework, projects, or real-world decisions, you should:
-1. Cross-check facts and calculations with approved textbooks, official syllabus guidelines, or class notes.
-2. Consult a qualified teacher or subject expert whenever an explanation seems unclear or inconsistent.
-3. Avoid entering unnecessary sensitive personal details (such as government ID numbers, banking details, home addresses, or health records) into AI chat prompts.
+## 5. Known Limitations & Responsible Use
+- Generative AI can occasionally produce inaccurate formulas, dates, citations, or reasoning ("hallucinations").
+- AI outputs must **never** be relied upon as medical, mental-health, legal, financial, or emergency advice.
+- Cross-check important exam facts against approved textbooks, official syllabi, and qualified teachers.
 
 ## 6. Child Safety & AI Controls
-For accounts identified as under 18 years of age, AI tutoring remains restricted until verifiable parent or legal guardian consent is recorded, in accordance with our Child and Student Safety Policy.`,
+For accounts marked under 18 years of age, AI features remain gated behind verifiable parent or legal guardian consent controls in line with our **Child Safety Policy** and **Parental Consent Policy**.`,
   },
 
   copyright_ip: {
@@ -518,8 +511,131 @@ In accordance with the Digital Personal Data Protection Act, 2023, the Informati
 - **Urgent Child Safety / Security Incidents**: Prioritized immediately upon receipt.
 - **Standard Resolution**: Resolved expeditiously and within **15 to 30 days** (or within shorter statutory windows mandated under the DPDP Rules, 2025 or IT Rules).
 
-## 5. Escalation to the Data Protection Board of India
-Under Section 13 of the Digital Personal Data Protection Act, 2023, you should first exhaust our internal Grievance Redressal mechanism. If your personal data grievance remains unresolved within the statutory timeline or you are dissatisfied with our response, you have the statutory right to file a complaint with the **Data Protection Board of India** (once constituted and operational) or pursue applicable remedies before competent consumer forums in India.`,
+## 5. Escalation to Supervisory Authorities
+Under Section 13 of India’s Digital Personal Data Protection Act, 2023 (${DPDP_COMMENCEMENT_NOTICE}), you should first exhaust our internal Grievance Redressal mechanism. If your concern remains unresolved within applicable timelines, you may escalate to the **Data Protection Board of India** (once constituted and operational), your relevant EU/EEA Data Protection Authority, or competent consumer protection forums.`,
+  },
+
+  parental_consent: {
+    docId: 'parental_consent',
+    title: 'Parental Consent Policy',
+    shortTitle: 'Parental Consent',
+    version: 'v1.0.0',
+    lastUpdated: '2026-12-21',
+    category: 'Safety & AI',
+    summary:
+      'Explains how parents and legal guardians verify, manage, and revoke consent for under-18 learners on SCARVEX EDU AI, noting DPDP Act 2023’s 13 May 2027 commencement timeline.',
+    studentSummary:
+      'If you are under 18, your parent or legal guardian can verify consent in the Child Safety tab and turn permission off anytime.',
+    bodyMarkdown: `## 1. Purpose & Legal Timeline
+This **Parental Consent Policy** explains how **SCARVEX EDU AI** (made by **SCARVEX LABS**, Founder: **Vignesh**) handles consent for learners under 18 years of age.
+${DPDP_COMMENCEMENT_NOTICE}
+
+## 2. When Parental or Legal Guardian Consent Applies
+- **Under 13 years**: Strict child-protection mode; verifiable parent/guardian consent required before AI tutoring or optional features are unlocked.
+- **13 to 17 years**: Under-18 minor mode aligned with DPDP Act 2023; verifiable parent/guardian consent required, optional analytics permanently disabled, and leaderboard **private by default**.
+- **18 years and older**: Standard adult learner controls (still private by default on leaderboards until opted in).
+
+## 3. How Verification Works Today & Production Upgrade Note
+In the current application build, parents/guardians complete a structured declaration inside **Legal & Privacy Center → Child Safety**, generating a SHA-256 hashed verification code (\`verificationCodeHash\`) stored under \`users/{uid}/parental_consents\`. **Honest Readiness Note:** Full independent identity verification (such as verified guardian email OTP delivery or government-approved digital identity tokens where mandated by law) requires an operator-configured email/identity gateway before full commercial enforcement.
+
+## 4. Guardian Rights & Instant Revocation
+Parents and legal guardians may at any time:
+- Inspect recorded consent status and timestamp.
+- **Revoke consent immediately**, re-enabling restricted safety mode on the student account.
+- Export the student’s personal study records in JSON format.
+- Submit a **Data Correction**, **Data Deletion**, **Account Deactivation**, or **Account Deletion** request.
+
+## 5. Contact for Guardians
+Questions or urgent guardian revocation requests may be submitted via the in-app **Grievance Redressal** form or emailed to [PRIVACY_CONTACT_EMAIL] / [GRIEVANCE_OFFICER_EMAIL].`,
+  },
+
+  data_retention: {
+    docId: 'data_retention',
+    title: 'Data Retention Policy',
+    shortTitle: 'Retention',
+    version: 'v1.0.0',
+    lastUpdated: '2026-12-21',
+    category: 'Privacy & Data',
+    summary:
+      'Documents how long SCARVEX EDU AI retains account records, study notes, consent logs, privacy requests, safety reports, server audit logs, and backups.',
+    studentSummary:
+      'We only keep your study data while your account is active (or as needed to keep consent records and certificates verifiable). You can export or request deletion anytime.',
+    bodyMarkdown: `## 1. Guiding Principle
+**SCARVEX EDU AI** retains personal data only for as long as needed to deliver educational features, honor user requests, preserve platform safety, or meet statutory compliance obligations.
+
+## 2. Retention Schedule by Data Category
+- **Active Account & Study Records** (\`users/{uid}\`, notes, flashcards, quizzes, study planner, 3D lab reports, notebooks): Retained while your account remains active, or until deleted by you or via a verified deletion request.
+- **Leaderboard Entries** (\`leaderboard/{uid}\`, opt-in only): Retained only while opted in; removed upon opt-out or account deletion.
+- **Legal & Parental Consent Logs** (\`legal_consents\`, \`parental_consents\`): Immutable audit trail retained for the life of the account and minimum statutory accountability window to prove consent history and withdrawals.
+- **Privacy & Grievance Requests** (\`privacy_requests\`): Retained until resolved plus statutory audit period (typically up to 3 years).
+- **Safety & Abuse Reports** (\`reports\`): Retained during moderation review plus safety/legal accountability period.
+- **Security & Compliance Incident Logs** (\`compliance_incidents\`): Retained for security investigation, CERT-In / regulatory compliance review, and audit defense.
+- **Marketing Opt-Out / CAN-SPAM Suppression List**: Minimal record kept in memory/suppression store as required to ensure unsubscribed addresses are not accidentally emailed again.
+- **Server Runtime & Audit Logs**: Short-lived in-memory ring buffer (capped, redacted—never stores raw passwords, API keys, or full student messages) plus managed hosting rotation cycles.
+- **Encrypted Cloud Backups**: Managed cloud disaster-recovery snapshots expire automatically on standard rotation cycles (typically 30–60 days).
+
+## 3. Inactive Accounts & Erasure
+Before permanently erasing inactive accounts due to statutory inactivity periods under India’s DPDP Rules (${DPDP_COMMENCEMENT_NOTICE}), advance notice will be sent where contact details remain valid. Active deletions follow the timelines in our **Data Deletion Policy**.`,
+  },
+
+  security_incident_response: {
+    docId: 'security_incident_response',
+    title: 'Security and Incident Response Policy',
+    shortTitle: 'Security & Incidents',
+    version: 'v1.0.0',
+    lastUpdated: '2026-12-21',
+    category: 'Safety & AI',
+    summary:
+      'Outlines SCARVEX EDU AI’s technical security controls, vulnerability reporting channel, incident classification, containment workflow, and statutory breach-notification principles.',
+    studentSummary:
+      'We protect student accounts with encryption, strict database rules, server-side API keys, and fast incident response if a security issue ever occurs.',
+    bodyMarkdown: `## 1. Technical Security Baseline
+**SCARVEX EDU AI** implements defense-in-depth safeguards:
+- **Transport & Storage Encryption**: HTTPS/TLS in transit; managed encryption at rest in Google Cloud / Firebase.
+- **Access Control**: Default-deny Firestore security rules, owner-isolated student subcollections, verified-email admin checks, and zero client-side role escalation.
+- **HTTP Hardening**: Strict Content Security Policy (self-hosted fonts), strict CORS origin allowlisting, \`X-Content-Type-Options: nosniff\`, \`Referrer-Policy\`, \`Permissions-Policy\`, and \`trust proxy\`-aware rate limiting.
+- **Secret Isolation**: Server-side \`GEMINI_API_KEY\` and SMS gateway secrets never enter browser bundles.
+- **Upload & SSRF Protection**: Magic-byte validation for uploaded media/PDFs and public-URL SSRF checks for external fetches.
+
+## 2. Incident Response Lifecycle
+1. **Detection & Logging**: Alerts from rate limits, auth failures, user reports, or security monitoring are logged in the admin-only **Compliance & Privacy** incident register (\`compliance_incidents\`, ID format \`INC-*\`).
+2. **Triage & Severity Classification**: Classified as \`low\`, \`medium\`, \`high\`, or \`critical\` across security, privacy, child safety, AI safety, or availability.
+3. **Containment & Eradication**: Rotate exposed credentials, revoke compromised sessions, tighten rules/rate limits, or temporarily disable affected modules.
+4. **Notification**: Where required by applicable law (including CERT-In directions, India DPDP Act 2023 once substantive provisions commence on 13 May 2027, or GDPR 72-hour breach reporting where applicable), affected users and competent authorities are notified promptly without unnecessary delay.
+5. **Post-Incident Review**: Root-cause summary, regression test addition, and control hardening.
+
+## 3. Responsible Security Reporting
+If you discover a vulnerability or suspect unauthorized access, do not access other users’ data or run destructive tests against production. Report details privately to [SECURITY_CONTACT_EMAIL] or [GRIEVANCE_OFFICER_EMAIL].`,
+  },
+
+  third_party_services: {
+    docId: 'third_party_services',
+    title: 'Third-Party Services Disclosure',
+    shortTitle: 'Third-Party Services',
+    version: 'v1.0.0',
+    lastUpdated: '2026-12-21',
+    category: 'Privacy & Data',
+    summary:
+      'Transparent inventory of every actual infrastructure, AI, database, hosting, and optional communication service used by SCARVEX EDU AI—with DPA and transfer notes.',
+    studentSummary:
+      'Here is the exact list of cloud services that power SCARVEX EDU AI. We use zero ad networks, zero session-replay trackers, and self-hosted fonts.',
+    bodyMarkdown: `## 1. Active Core Processors
+SCARVEX EDU AI shares only the minimum data required to operate with the following actual providers:
+
+- **Google Gemini API (Google LLC)** — *Purpose*: Generates AI Tutor replies, quizzes, flashcards, and study summaries via server-side proxy routes. *Data*: User-submitted study prompts and selected PDF/note excerpts. *Ads/Tracking*: No.
+- **Firebase Authentication (Google LLC)** — *Purpose*: Sign-in, session tokens, email verification, and password resets. *Data*: UID, email, display name, auth provider metadata, optional verified phone number.
+- **Google Cloud Firestore (Google LLC)** — *Purpose*: Primary cloud database storing profiles, notes, flashcards, quizzes, XP, certificates, consent logs, privacy requests, reports, and incidents. *Data*: Account & learning data isolated under owner-only Firestore rules.
+- **Google Cloud Run (Google Cloud)** — *Purpose*: Hosts the Node.js/Express application server, serves HTTPS traffic, and runs rate-limiting/compliance endpoints. *Data*: Request metadata and redacted operational logs.
+- **Browser Local Storage (On-Device)** — *Purpose*: Offline flashcards, theme/language preferences, cookie choices, and local preview state. *Third-Party Sharing*: None.
+
+## 2. Optional / Disabled Integrations
+- **Optional SMS OTP Provider (Twilio / Configurable Gateway)** — *Status*: Only active if the operator configures server credentials; otherwise phone OTP remains in honest "Coming Soon" mode.
+- **Self-Hosted Webfonts (\`@fontsource/dm-sans\`, \`@fontsource/jetbrains-mono\`)** — *Status*: Served locally from the app bundle. **Zero requests are sent to Google Fonts CDN.**
+- **Third-Party Advertising Networks / Pixels** — *Status*: **None active.**
+- **Session Replay / Screen Recording (e.g. Hotjar, Clarity, PostHog)** — *Status*: **None active.**
+
+## 3. Data Processing Agreements (DPAs) & Cross-Border Transfers
+Because Google Cloud and Firebase operate globally distributed infrastructure, student data may be processed outside India or the EEA. Operator legal counsel should verify active **Data Processing Agreements (DPAs)**, **Standard Contractual Clauses (SCCs)**, region pinning options, and Transfer Impact Assessments prior to commercial launch. We never claim external certifications (e.g., SOC 2 / ISO 27001) on behalf of SCARVEX LABS unless independently audited and awarded.`,
   },
 };
 

@@ -40,6 +40,7 @@ export type ConsentActionType =
 
 export type PrivacyRequestType =
   | 'data_export'
+  | 'data_correction'
   | 'data_deletion'
   | 'account_deactivation'
   | 'account_deletion'

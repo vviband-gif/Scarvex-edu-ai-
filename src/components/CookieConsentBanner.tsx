@@ -154,7 +154,7 @@ export const CookieConsentBanner: React.FC = () => {
             type="button"
             disabled={saving}
             onClick={handleEssentialOnly}
-            className="rounded-lg border border-[#292929] bg-[#000000] px-3.5 py-2 text-xs font-semibold text-white hover:border-[#52525B] transition-colors"
+            className="rounded-lg border border-[#383842] bg-[#151519] px-3.5 py-2 text-xs font-semibold text-white hover:border-[#52525B] transition-colors"
           >
             Essential Only
           </button>
@@ -172,9 +172,9 @@ export const CookieConsentBanner: React.FC = () => {
               type="button"
               disabled={saving}
               onClick={handleAcceptAll}
-              className="rounded-lg bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#000000] hover:bg-[#E4E4E7] transition-colors"
+              className="rounded-lg border border-[#383842] bg-[#151519] px-3.5 py-2 text-xs font-semibold text-white hover:border-[#52525B] transition-colors"
             >
-              Accept Selected
+              Accept Optional
             </button>
           )}
         </div>

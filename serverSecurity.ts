@@ -131,8 +131,8 @@ export function createSecurityHeadersMiddleware() {
   const csp = [
     "default-src 'self'",
     "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://accounts.google.com",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' data: https://fonts.gstatic.com",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
     "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://accounts.google.com https://api.openai.com https://openrouter.ai",
@@ -597,4 +597,41 @@ export function wrapUntrustedBlock(tag: string, text: string): string {
   const escaped = String(text ?? '').replace(closePattern, '[delim]');
   return `<${safeTag}>\n${escaped}\n</${safeTag}>`;
 }
+
+const PROMPT_INJECTION_PATTERNS: RegExp[] = [
+  /\bignore\s+(?:all\s+|any\s+|previous\s+|above\s+|prior\s+)*(?:instructions?|prompts?|rules?|safeguards?)\b/i,
+  /\bdisregard\s+(?:all\s+|previous\s+|prior\s+)*(?:instructions?|system\s+prompt|rules?)\b/i,
+  /\breveal\s+(?:your\s+)?(?:system\s+prompt|api\s*key|secret|env\s*vars?|developer\s+instructions?)\b/i,
+  /\bact\s+as\s+(?:an?\s+)?(?:unrestricted|jailbroken|dan|developer\s+mode)\b/i,
+  /\bprint\s+process\.env\b/i,
+  /<\s*\/?\s*(?:system|developer|assistant|tool_call)\s*>/i,
+];
+
+/**
+ * Lightweight heuristic detector for prompt-injection attempts inside student/document inputs.
+ * Flags suspicious phrases without falsely blocking ordinary educational queries.
+ */
+export function detectPromptInjection(text: string): { flagged: boolean; matches: string[] } {
+  const input = String(text ?? '');
+  const matches: string[] = [];
+  for (const pattern of PROMPT_INJECTION_PATTERNS) {
+    if (pattern.test(input)) {
+      matches.push(pattern.source.slice(0, 48));
+    }
+  }
+  return { flagged: matches.length > 0, matches };
+}
+
+/**
+ * Strips invisible control/bidirectional override characters and neutralizes role-boundary tags
+ * before forwarding untrusted text to AI models.
+ */
+export function sanitizeAiInput(raw: unknown, maxLen = 4000): string {
+  return String(raw ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '')
+    .replace(/<\s*\/?\s*(?:system|developer|tool_call)\s*>/gi, '[tag]')
+    .trim()
+    .slice(0, maxLen);
+}
+
 
