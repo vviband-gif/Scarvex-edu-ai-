@@ -32,6 +32,7 @@ import {
 } from '../lib/legalDocuments';
 import { LegalMarkdownBody } from './LegalDocumentModal';
 import { AiDisclaimerNotice } from './AiDisclaimerNotice';
+import { StudentConsentPanel } from './consent/StudentConsentPanel';
 
 type LegalTab = 'policies' | 'privacy_cookies' | 'child_safety' | 'grievance_admin';
 
@@ -804,6 +805,12 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       {/* TAB 3: CHILD & STUDENT SAFETY (INDIA DPDP ACT SECTION 9) */}
       {activeTab === 'child_safety' && (
         <div className="space-y-6">
+          <StudentConsentPanel
+            onOpenGuardianPortal={() => {
+              window.location.assign('/?guardian_portal=1');
+            }}
+          />
+
           {/* Status Banner */}
           <div
             className={`rounded-2xl border p-5 ${

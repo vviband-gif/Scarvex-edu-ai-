@@ -26,8 +26,7 @@ const https = require('node:https');
 const path = require('node:path');
 
 const APP_NAME = 'SCARVEX EDU AI';
-const DEFAULT_API_BASE_URL =
-  'https://ais-pre-js26q3yckdzhok3zqhxizh-1044045998582.asia-southeast1.run.app';
+const DEFAULT_API_BASE_URL = 'https://scarvexeduai.ai.studio';
 const MAX_OPEN_FILE_BYTES = 50 * 1024 * 1024; // 50 MB safety cap
 const MAX_SAVE_FILE_BYTES = 100 * 1024 * 1024; // 100 MB safety cap
 

@@ -72,8 +72,7 @@ declare global {
   }
 }
 
-export const DEFAULT_PRODUCTION_API_ORIGIN =
-  'https://ais-pre-js26q3yckdzhok3zqhxizh-1044045998582.asia-southeast1.run.app';
+export const DEFAULT_PRODUCTION_API_ORIGIN = 'https://scarvexeduai.ai.studio';
 
 let fetchShimInstalled = false;
 

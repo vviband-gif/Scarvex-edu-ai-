@@ -103,6 +103,7 @@ export interface PrivacyRequestItem {
 
 export interface PendingRegistrationConsent {
   ageGroup: AgeGroup;
+  dateOfBirth?: string;
   termsAccepted: boolean;
   privacyAccepted: boolean;
   communicationsOptIn: boolean;

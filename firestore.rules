@@ -3130,5 +3130,115 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'summary', 'severity', 'updatedAt']);
       allow delete: if false;
     }
+
+    // 43. DPDP Consent Eligibility Metadata (minimized — server/admin write only; clients cannot forge age or consentStatus)
+    match /consent_eligibility/{userId} {
+      function isValidConsentEligibility(data, uid) {
+        return data.keys().hasAll([
+            'userId', 'birthYear', 'birthMonth', 'ageBand', 'isMinor',
+            'consentStatus', 'dpdpNoticeVersion', 'screeningStatus', 'createdAt', 'updatedAt'
+          ])
+          && data.keys().hasOnly([
+            'userId', 'birthYear', 'birthMonth', 'ageBand', 'isMinor', 'dobDigest',
+            'consentStatus', 'dpdpNoticeVersion', 'screeningStatus', 'screeningEstimate',
+            'screeningCompletedAt', 'restrictedReason', 'deletionWorkflowStatus',
+            'createdAt', 'updatedAt'
+          ])
+          && data.userId == uid
+          && data.birthYear is int && data.birthYear >= 1900 && data.birthYear <= 2100
+          && data.birthMonth is int && data.birthMonth >= 0 && data.birthMonth <= 12
+          && data.ageBand in ['under_13', '13_to_17', '18_plus']
+          && data.isMinor is bool
+          && data.consentStatus in ['NOT_REQUIRED', 'PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN', 'EXPIRED']
+          && isValidString(data.dpdpNoticeVersion, 3, 64)
+          && data.screeningStatus in [
+            'not_started', 'completed_likely_minor', 'completed_uncertain',
+            'completed_likely_adult', 'skipped_to_dob', 'camera_unavailable', 'provider_unavailable'
+          ]
+          && (!('dobDigest' in data) || isValidString(data.dobDigest, 0, 128))
+          && (!('screeningEstimate' in data) || isValidString(data.screeningEstimate, 0, 64))
+          && (!('screeningCompletedAt' in data) || data.screeningCompletedAt is timestamp)
+          && (!('restrictedReason' in data) || isValidString(data.restrictedReason, 0, 400))
+          && (!('deletionWorkflowStatus' in data) || data.deletionWorkflowStatus in ['none', 'requested_on_withdrawal'])
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && request.query.limit <= 60;
+      allow create: if isValidId(userId) && isAdmin() && isValidConsentEligibility(incoming(), userId);
+      allow update: if isValidId(userId) && isAdmin() && isValidConsentEligibility(incoming(), userId);
+      allow delete: if false;
+    }
+
+    // 44. Guardian Invitations (tokenHash ONLY — zero raw tokens, zero public listing, student/admin read only)
+    match /guardian_invitations/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn() && (existing().studentUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.studentUid == request.auth.uid) && request.query.limit <= 50;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 45. Guardian Links (many-to-many active/revoked links supporting multiple students per guardian)
+    match /guardian_links/{linkId} {
+      allow get: if isValidId(linkId) && isSignedIn() && (
+        existing().guardianUid == request.auth.uid
+        || existing().studentUid == request.auth.uid
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && request.query.limit <= 50 && (
+        resource.data.guardianUid == request.auth.uid
+        || resource.data.studentUid == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 46. Consent Requests (server-authoritative lifecycle; clients cannot self-approve or forge verification)
+    match /consent_requests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn() && (
+        existing().studentUid == request.auth.uid
+        || ('guardianUid' in existing() && existing().guardianUid == request.auth.uid)
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && request.query.limit <= 60 && (
+        resource.data.studentUid == request.auth.uid
+        || resource.data.guardianUid == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 47. Immutable Consent Records (historical approval / rejection / withdrawal snapshots)
+    match /consent_records/{recordId} {
+      allow get: if isValidId(recordId) && isSignedIn() && (
+        existing().studentUid == request.auth.uid
+        || ('guardianUid' in existing() && existing().guardianUid == request.auth.uid)
+        || isAdmin()
+      );
+      allow list: if isSignedIn() && request.query.limit <= 60 && (
+        resource.data.studentUid == request.auth.uid
+        || resource.data.guardianUid == request.auth.uid
+        || isAdmin()
+      );
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 48. Immutable Append-Only Consent Audit Logs (admin read only; zero PII/documents exposed)
+    match /consent_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 100;
+      allow create: if false;
+      allow update: if false;
+      allow delete: if false;
+    }
   }
 }
+

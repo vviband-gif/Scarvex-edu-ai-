@@ -30,8 +30,7 @@ const MAX_SESSIONS = 500;
 const STATE_RE = /^[a-f0-9]{32}$/;
 const POLL_TOKEN_RE = /^[a-f0-9]{64}$/;
 
-const DEFAULT_PUBLIC_WEB_ORIGIN =
-  'https://ais-pre-js26q3yckdzhok3zqhxizh-1044045998582.asia-southeast1.run.app';
+const DEFAULT_PUBLIC_WEB_ORIGIN = 'https://scarvexeduai.ai.studio';
 
 const SESSIONS = new Map<string, PendingNativeAuthSession>();
 const RATE_BUCKETS = new Map<string, { count: number; resetAtMs: number }>();
@@ -60,12 +59,18 @@ function readFirebaseWebApiKey(): string {
   }
 }
 
+function isNonPublicBridgeHost(hostname: string): boolean {
+  return /^(?:localhost|127\.|ais-dev-|ais-pre-)/i.test(hostname);
+}
+
 function resolveAuthBridgeOrigin(req: express.Request): string {
   const configured = (process.env.PUBLIC_APP_URL || process.env.APP_URL || '').trim();
   if (configured) {
     try {
       const u = new URL(configured);
-      if (u.protocol === 'https:') return u.origin;
+      if (u.protocol === 'https:' && !isNonPublicBridgeHost(u.hostname)) {
+        return u.origin;
+      }
     } catch {
       // fall through
     }
@@ -77,7 +82,7 @@ function resolveAuthBridgeOrigin(req: express.Request): string {
     .split(',')[0]
     .trim()
     .toLowerCase();
-  if (forwardedHost && forwardedProto === 'https' && !/^localhost|^127\./i.test(forwardedHost)) {
+  if (forwardedHost && forwardedProto === 'https' && !isNonPublicBridgeHost(forwardedHost)) {
     return `https://${forwardedHost}`;
   }
   return DEFAULT_PUBLIC_WEB_ORIGIN;

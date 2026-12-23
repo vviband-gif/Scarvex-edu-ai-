@@ -437,6 +437,117 @@
       },
       "required": ["incidentId", "title", "severity", "category", "summary", "status", "reportedByUid", "createdAt", "updatedAt"]
     },
+    "ConsentEligibility": {
+      "title": "ConsentEligibility",
+      "description": "Minimized server-evaluated age eligibility metadata for DPDP child protection. Full DOB is never retained.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "birthYear": { "type": "integer" },
+        "birthMonth": { "type": "integer" },
+        "ageBand": { "type": "string", "enum": ["under_13", "13_to_17", "18_plus"] },
+        "isMinor": { "type": "boolean" },
+        "dobDigest": { "type": "string", "maxLength": 128 },
+        "consentStatus": { "type": "string", "enum": ["NOT_REQUIRED", "PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "EXPIRED"] },
+        "dpdpNoticeVersion": { "type": "string", "maxLength": 64 },
+        "screeningStatus": { "type": "string", "enum": ["not_started", "completed_likely_minor", "completed_uncertain", "completed_likely_adult", "skipped_to_dob", "camera_unavailable", "provider_unavailable"] },
+        "screeningEstimate": { "type": "string", "maxLength": 64 },
+        "screeningCompletedAt": { "type": "string", "format": "date-time" },
+        "restrictedReason": { "type": "string", "maxLength": 400 },
+        "deletionWorkflowStatus": { "type": "string", "enum": ["none", "requested_on_withdrawal"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "birthYear", "birthMonth", "ageBand", "isMinor", "consentStatus", "dpdpNoticeVersion", "screeningStatus", "createdAt", "updatedAt"]
+    },
+    "GuardianInvitation": {
+      "title": "GuardianInvitation",
+      "description": "Expiring single-use guardian invitation record storing only SHA-256 tokenHash and masked email.",
+      "type": "object",
+      "properties": {
+        "inviteId": { "type": "string", "maxLength": 80 },
+        "requestId": { "type": "string", "maxLength": 80 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "studentDisplayName": { "type": "string", "maxLength": 80 },
+        "guardianEmailMasked": { "type": "string", "maxLength": 160 },
+        "relationship": { "type": "string", "enum": ["Parent", "Legal Guardian"] },
+        "tokenHash": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["PENDING", "USED", "EXPIRED", "REVOKED"] },
+        "emailDeliveryStatus": { "type": "string", "enum": ["sent", "provider_not_configured", "failed"] },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["inviteId", "requestId", "studentUid", "guardianEmailMasked", "relationship", "tokenHash", "status", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "GuardianLink": {
+      "title": "GuardianLink",
+      "description": "Many-to-many link associating a guardian account with one or more student accounts.",
+      "type": "object",
+      "properties": {
+        "linkId": { "type": "string", "maxLength": 260 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "studentDisplayName": { "type": "string", "maxLength": 80 },
+        "relationship": { "type": "string", "enum": ["Parent", "Legal Guardian"] },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["linkId", "guardianUid", "studentUid", "relationship", "status", "createdAt", "updatedAt"]
+    },
+    "ConsentRequest": {
+      "title": "ConsentRequest",
+      "description": "Server-authoritative DPDP parental consent lifecycle request.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "maxLength": 80 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["NOT_REQUIRED", "PENDING", "APPROVED", "REJECTED", "WITHDRAWN", "EXPIRED"] },
+        "purposes": { "type": "array" },
+        "noticeVersion": { "type": "string", "maxLength": 64 },
+        "verificationMethod": { "type": "string", "maxLength": 120 },
+        "verificationOutcome": { "type": "string", "enum": ["NOT_STARTED", "PENDING_PROVIDER", "PROVIDER_NOT_CONFIGURED", "VERIFIED_ADULT_GUARDIAN", "FAILED"] },
+        "decisionAt": { "type": "string", "format": "date-time" },
+        "withdrawnAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestId", "studentUid", "status", "purposes", "noticeVersion", "verificationMethod", "verificationOutcome", "createdAt", "updatedAt"]
+    },
+    "ConsentRecord": {
+      "title": "ConsentRecord",
+      "description": "Immutable historical snapshot of a parental consent event.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string", "maxLength": 80 },
+        "requestId": { "type": "string", "maxLength": 80 },
+        "studentUid": { "type": "string", "maxLength": 128 },
+        "guardianUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 64 },
+        "verificationMethod": { "type": "string", "maxLength": 120 },
+        "verificationOutcome": { "type": "string", "maxLength": 64 },
+        "noticeVersion": { "type": "string", "maxLength": 64 },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "note": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["recordId", "requestId", "studentUid", "action", "verificationMethod", "verificationOutcome", "noticeVersion", "timestamp"]
+    },
+    "ConsentAuditLog": {
+      "title": "ConsentAuditLog",
+      "description": "Immutable append-only compliance audit log for admin oversight with minimized metadata only.",
+      "type": "object",
+      "properties": {
+        "logId": { "type": "string", "maxLength": 80 },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "actorRole": { "type": "string", "enum": ["student", "guardian", "admin", "system"] },
+        "outcome": { "type": "string", "enum": ["success", "blocked", "provider_not_configured", "failed"] },
+        "detail": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["logId", "timestamp", "eventType", "actorRole", "outcome", "detail"]
+    },
     "AiNotebook": {
       "title": "AiNotebook",
       "description": "Independent SCARVEX AI Notebook workspace containing metadata, organization flags, activity log, and sharing reference.",
@@ -1442,6 +1553,30 @@
     "/compliance_incidents/{incidentId}": {
       "schema": { "$ref": "#/entities/ComplianceIncident" },
       "description": "Admin-only persistent security and privacy incident log."
+    },
+    "/consent_eligibility/{userId}": {
+      "schema": { "$ref": "#/entities/ConsentEligibility" },
+      "description": "Minimized server-evaluated age eligibility metadata (no raw DOB retained)."
+    },
+    "/guardian_invitations/{inviteId}": {
+      "schema": { "$ref": "#/entities/GuardianInvitation" },
+      "description": "Expiring single-use guardian invitation records (SHA-256 tokenHash only)."
+    },
+    "/guardian_links/{linkId}": {
+      "schema": { "$ref": "#/entities/GuardianLink" },
+      "description": "Many-to-many links supporting multiple students per guardian."
+    },
+    "/consent_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ConsentRequest" },
+      "description": "Server-authoritative DPDP parental consent requests."
+    },
+    "/consent_records/{recordId}": {
+      "schema": { "$ref": "#/entities/ConsentRecord" },
+      "description": "Immutable parental consent decision snapshots."
+    },
+    "/consent_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/ConsentAuditLog" },
+      "description": "Immutable append-only minimized consent audit logs."
     }
   }
 }

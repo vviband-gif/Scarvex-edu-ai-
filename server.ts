@@ -29,6 +29,7 @@ import {
 } from './serverSecurity.ts';
 import { registerPhoneAuthRoutes } from './serverPhoneAuth.ts';
 import { registerNativeAuthRoutes } from './serverNativeAuth.ts';
+import { getParentalConsentService, registerParentalConsentRoutes } from './serverParentalConsent.ts';
 import { injectSeoIntoHtml, registerSeoRoutes } from './serverSeo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -466,6 +467,9 @@ async function startServer() {
   };
   app.get('/api/health', handleHealth);
   app.get('/healthz', handleHealth);
+
+  // Enforce backend parental consent restrictions across ALL /api/ai/* routes before handlers execute
+  app.use('/api/ai', getParentalConsentService().enforceConsentAccess);
 
   // Short-answer exam grading endpoint for Quiz Engine (Phase 6)
   app.post('/api/ai/grade-short-answer', async (req, res) => {
@@ -1860,6 +1864,9 @@ Rules:
   // 16B. SCARVEX COMPLIANCE, PRIVACY INVENTORY, CAN-SPAM OPT-OUT & INCIDENT ROUTES
   const { registerComplianceRoutes } = await import('./serverCompliance.ts');
   registerComplianceRoutes(app);
+
+  // 16C. SCARVEX PARENT & GUARDIAN CONSENT MANAGEMENT & EPHEMERAL CAMERA AGE SCREENING
+  registerParentalConsentRoutes(app);
 
   recordServerEvent('info', 'server_boot', `SCARVEX EDU AI server initialized on port ${PORT}`);
 

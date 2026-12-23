@@ -32,6 +32,11 @@ import { QuizEngineView } from './components/QuizEngineView';
 import { StreakMilestoneToast } from './components/StreakMilestoneToast';
 import { StudyHubView } from './components/StudyHubView';
 import { LegalProvider, useLegal } from './context/LegalContext';
+import {
+  ConsentProvider,
+  isGuardianPortalUrl,
+  useConsent,
+} from './context/ConsentContext';
 import { StudyProvider, useStudy } from './context/StudyContext';
 import { useViewportMode } from './hooks/useViewportMode';
 import { useSeoHead } from './hooks/useSeoHead';
@@ -40,6 +45,8 @@ import {
   isNativeOAuthBridgeUrl,
   NativeOAuthBridgeView,
 } from './components/NativeOAuthBridgeView';
+import { GuardianPortalView } from './components/consent/GuardianPortalView';
+import { CameraAgeScreeningModal } from './components/consent/CameraAgeScreeningModal';
 import { initConsentGatedAnalytics, trackSeoPageView } from './lib/analytics';
 import { isPublicSeoPath, normalizePathname } from './lib/seoConfig';
 import { auth, sendEmailVerification } from './lib/firebase';
@@ -383,6 +390,7 @@ function readInitialSection(): NavSection {
 function ScarvexWorkspace() {
   const { user, activeUid, authReady, isGuest, refreshCloudData, trackModuleVisited } = useStudy();
   const { isChildAccountRestricted, cookiePrefs, isMinorAccount } = useLegal();
+  const { isBackendRestricted, consentStatus } = useConsent();
   const [verifyBusy, setVerifyBusy] = useState<'resend' | 'check' | null>(null);
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [emailVerifiedNow, setEmailVerifiedNow] = useState(false);
@@ -660,6 +668,16 @@ function ScarvexWorkspace() {
     return <NativeOAuthBridgeView />;
   }
 
+  if (isGuardianPortalUrl()) {
+    return (
+      <GuardianPortalView
+        onReturnToApp={() => {
+          window.location.assign('/');
+        }}
+      />
+    );
+  }
+
   if (verifyRoute.isVerify) {
     return (
       <PublicCertificateVerifyView
@@ -775,18 +793,18 @@ function ScarvexWorkspace() {
           </div>
         )}
 
-        {isChildAccountRestricted && activeSection !== 'legal' && (
+        {(isChildAccountRestricted || isBackendRestricted) && activeSection !== 'legal' && (
           <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-[#292929] bg-[#181818] px-4 py-3 text-xs text-[#FFFFFF] sm:flex-row sm:items-center sm:justify-between">
             <span className="text-[#A1A1AA]">
-              <strong className="text-[#FFFFFF]">Child Safety Mode Active:</strong> Verifiable
-              parent or legal guardian consent is pending under India’s DPDP Act, 2023.
+              <strong className="text-[#FFFFFF]">Child Safety Mode Active ({consentStatus}):</strong>{' '}
+              Verifiable parent or legal guardian consent is required before restricted processing is enabled.
             </span>
             <button
               type="button"
               onClick={() => setActiveSection('legal')}
               className="shrink-0 rounded-xl bg-[#FFFFFF] px-3.5 py-1.5 font-semibold text-[#000000] hover:bg-[#E4E4E7] transition-all active:scale-[0.98]"
             >
-              Complete Guardian Verification
+              Manage Consent
             </button>
           </div>
         )}
@@ -1215,6 +1233,7 @@ function ScarvexWorkspace() {
       </AnimatePresence>
 
       <LegalDocumentModal />
+      <CameraAgeScreeningModal />
       <CookieConsentBanner />
       <OfflineStatusBar />
       {introOverlay}
@@ -1227,7 +1246,9 @@ export default function App() {
     <ErrorBoundary>
       <StudyProvider>
         <LegalProvider>
-          <ScarvexWorkspace />
+          <ConsentProvider>
+            <ScarvexWorkspace />
+          </ConsentProvider>
         </LegalProvider>
       </StudyProvider>
     </ErrorBoundary>

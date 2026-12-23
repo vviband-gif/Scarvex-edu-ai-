@@ -9,6 +9,18 @@ import {
   QuizQuestion,
 } from '../types/study';
 import { loadPdfBlob } from './localCache';
+import { auth } from './firebase';
+
+async function getOptionalAuthHeader(): Promise<Record<string, string>> {
+  const cur = auth.currentUser;
+  if (!cur) return {};
+  try {
+    const token = await cur.getIdToken();
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  } catch {
+    return {};
+  }
+}
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -65,9 +77,10 @@ async function postJson<T>(
       await new Promise((r) => setTimeout(r, 320));
     }
     try {
+      const authHeader = await getOptionalAuthHeader();
       const res = await fetch(url, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeader },
         body: JSON.stringify(body),
       });
       const data = await res.json().catch(() => ({}));
@@ -259,9 +272,10 @@ export async function streamAssistantChat(
     throw new Error('Offline Mode is enabled in Settings. Disable Offline Mode to use live AI features.');
   }
 
+  const authHeader = await getOptionalAuthHeader();
   const res = await fetch('/api/ai/chat-stream', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader },
     signal: params.signal,
     body: JSON.stringify({
       mode: params.mode,
@@ -635,9 +649,10 @@ export async function streamEcosystemAi(
     throw new Error('Offline Mode is enabled in Settings. Disable Offline Mode to use live AI features.');
   }
 
+  const authHeader = await getOptionalAuthHeader();
   const res = await fetch('/api/ai/ecosystem-stream', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeader },
     body: JSON.stringify({
       tool: params.tool,
       input: params.input,
@@ -645,6 +660,13 @@ export async function streamEcosystemAi(
     }),
   });
 
+  if (res.status === 403) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(
+      errBody?.error ||
+        'Restricted AI processing is paused until verifiable parent or legal guardian consent is approved.',
+    );
+  }
   if (!res.ok || !res.body) {
     return runEcosystemAi(params);
   }

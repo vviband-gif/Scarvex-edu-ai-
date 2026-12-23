@@ -177,7 +177,7 @@ export function AuthCardForm({
     setError(null);
     setInfo(null);
     if (nextRole === 'teacher') {
-      setAgeGroup('18_plus');
+      setDateOfBirth('');
     }
   };
 
@@ -191,8 +191,8 @@ export function AuthCardForm({
   const [institutionName, setInstitutionName] = useState('');
   const [subjectSpecialty, setSubjectSpecialty] = useState('');
 
-  // Registration consent & under-18 child safety (NEVER pre-checked)
-  const [ageGroup, setAgeGroup] = useState<AgeGroup>('18_plus');
+  // Registration consent & under-18 child safety (DOB evaluated authoritatively on server; NEVER pre-checked)
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [guardianName, setGuardianName] = useState('');
   const [guardianEmail, setGuardianEmail] = useState('');
   const [guardianRelationship, setGuardianRelationship] = useState<'Parent' | 'Legal Guardian'>('Parent');
@@ -224,6 +224,7 @@ export function AuthCardForm({
   const [nativeAuthUrl, setNativeAuthUrl] = useState<string | null>(null);
   const [nativeAuthProvider, setNativeAuthProvider] = useState<'google' | 'apple' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [oauthError, setOauthError] = useState<string | null>(null);
   const [errorSeq, setErrorSeq] = useState(0);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -231,7 +232,20 @@ export function AuthCardForm({
   const nativeAuthSessionRef = useRef<{ state: string; pollToken: string } | null>(null);
   const nativePollAbortRef = useRef<boolean>(false);
 
-  const isMinorSignup = !isTeacher && (ageGroup === 'under_13' || ageGroup === '13_to_17');
+  // UI-only preview hint from DOB to show guardian inputs; authoritative age is ALWAYS computed on the server.
+  const derivedUiAgeGroup: AgeGroup = (() => {
+    if (isTeacher || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return '18_plus';
+    const [y, m, d] = dateOfBirth.split('-').map(Number);
+    const now = new Date();
+    let age = now.getUTCFullYear() - y;
+    const curM = now.getUTCMonth() + 1;
+    const curD = now.getUTCDate();
+    if (curM < m || (curM === m && curD < d)) age -= 1;
+    if (age < 13) return 'under_13';
+    if (age < 18) return '13_to_17';
+    return '18_plus';
+  })();
+  const isMinorSignup = !isTeacher && (derivedUiAgeGroup === 'under_13' || derivedUiAgeGroup === '13_to_17');
 
   useEffect(() => {
     let active = true;
@@ -292,7 +306,14 @@ export function AuthCardForm({
   }, []);
 
   const raiseError = (msg: string) => {
+    setOauthError(null);
     setError(msg);
+    setErrorSeq((s) => s + 1);
+  };
+
+  const raiseOAuthError = (msg: string) => {
+    setError(null);
+    setOauthError(msg);
     setErrorSeq((s) => s + 1);
   };
 
@@ -318,6 +339,7 @@ export function AuthCardForm({
   const switchMode = (next: CardMode) => {
     setMode(next);
     setError(null);
+    setOauthError(null);
     setInfo(null);
     setAuthConfirmed(false);
     setOtpSent(false);
@@ -360,6 +382,12 @@ export function AuthCardForm({
       expiresAtMs?: number;
       error?: string;
     };
+
+    if (startResp.status === 404) {
+      throw new Error(
+        `The live server does not have the native ${providerLabel} sign-in endpoint yet (HTTP 404). Publish the updated web app, then try again.`,
+      );
+    }
 
     if (
       !startResp.ok ||
@@ -438,21 +466,21 @@ export function AuthCardForm({
         if (pollResp.status === 404 || pollData.status === 'expired') {
           cancelNativeAuth(true);
           setLoadingBtn(null);
-          raiseError(pollData.error || 'Sign-in session expired. Please try again.');
+          raiseOAuthError(pollData.error || 'Sign-in session expired. Please try again.');
           return;
         }
 
         if (pollResp.status === 403 || pollResp.status === 400) {
           cancelNativeAuth(true);
           setLoadingBtn(null);
-          raiseError(pollData.error || 'Sign-in session was rejected. Please try again.');
+          raiseOAuthError(pollData.error || 'Sign-in session was rejected. Please try again.');
           return;
         }
 
         if (pollData.status === 'failed') {
           cancelNativeAuth(true);
           setLoadingBtn(null);
-          raiseError(pollData.error || `${providerLabel} sign-in failed in browser.`);
+          raiseOAuthError(pollData.error || `${providerLabel} sign-in failed in browser.`);
           return;
         }
 
@@ -495,14 +523,14 @@ export function AuthCardForm({
         if (code.startsWith('auth/')) {
           cancelNativeAuth(true);
           setLoadingBtn(null);
-          raiseError(formatFirebaseAuthError(err, `${providerLabel} Sign-In`));
+          raiseOAuthError(formatFirebaseAuthError(err, `${providerLabel} Sign-In`));
           return;
         }
         consecutiveNetworkErrors += 1;
         if (consecutiveNetworkErrors >= 10) {
           cancelNativeAuth(true);
           setLoadingBtn(null);
-          raiseError('Lost connection while waiting for browser sign-in. Check your internet and try again.');
+          raiseOAuthError('Lost connection while waiting for browser sign-in. Check your internet and try again.');
           return;
         }
       }
@@ -522,6 +550,7 @@ export function AuthCardForm({
   const handleOAuthSignIn = async (provider: 'google' | 'apple') => {
     const providerLabel = provider === 'apple' ? 'Apple' : 'Google';
     setError(null);
+    setOauthError(null);
     setInfo(null);
     setAuthConfirmed(false);
     setLoadingBtn(provider);
@@ -554,7 +583,7 @@ export function AuthCardForm({
       onAuthSuccess?.();
     } catch (err) {
       cancelNativeAuth(true);
-      raiseError(formatFirebaseAuthError(err, `${providerLabel} Sign-In`));
+      raiseOAuthError(formatFirebaseAuthError(err, `${providerLabel} Sign-In`));
     } finally {
       if (!keptLoadingForNativePoll) {
         setLoadingBtn(null);
@@ -723,6 +752,10 @@ export function AuthCardForm({
         raiseError('Please accept both the Terms and Conditions and the Privacy Policy to create an account.');
         return;
       }
+      if (!isTeacher && !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
+        raiseError('Please enter your date of birth. Age eligibility is calculated securely on our server.');
+        return;
+      }
       if (isMinorSignup) {
         if (guardianName.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail.trim())) {
           raiseError('Students under 18 require a parent or legal guardian name and valid email under India’s DPDP Act, 2023.');
@@ -764,7 +797,8 @@ export function AuthCardForm({
       await applySelectedPersistence();
       if (mode === 'signup') {
         savePendingRegistrationConsent({
-          ageGroup: isTeacher ? '18_plus' : ageGroup,
+          ageGroup: isTeacher ? '18_plus' : derivedUiAgeGroup,
+          dateOfBirth: isTeacher ? undefined : dateOfBirth,
           termsAccepted: termsChecked,
           privacyAccepted: privacyChecked,
           communicationsOptIn: isMinorSignup ? false : commsChecked,
@@ -1176,6 +1210,28 @@ export function AuthCardForm({
               </div>
             )}
           </div>
+        )}
+      </AnimatePresence>
+
+      {/* Immediate OAuth error feedback directly below Google/Apple/OTP buttons */}
+      <AnimatePresence mode="wait">
+        {oauthError && (
+          <motion.p
+            key={`oauth-err-${errorSeq}`}
+            role="alert"
+            initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, x: -6 }}
+            animate={
+              prefersReducedMotion
+                ? { opacity: 1 }
+                : { opacity: 1, x: [0, -5, 5, -3, 3, 0] }
+            }
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.28 }}
+            className="mb-2.5 flex items-start gap-2 text-[11px] text-[#FFFFFF] bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg px-2.5 py-2 leading-snug"
+          >
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+            <span>{oauthError}</span>
+          </motion.p>
         )}
       </AnimatePresence>
 
@@ -1636,25 +1692,35 @@ export function AuthCardForm({
                 {!isTeacher && (
                   <div className="space-y-1">
                     <label
-                      htmlFor="signup-age-group"
+                      htmlFor="signup-dob"
                       className="block font-medium text-[var(--text-secondary)]"
                     >
-                      Student Age Group (India DPDP Act Compliance)
+                      Date of Birth (Verified Server-Side — DPDP Act)
                     </label>
-                    <select
-                      id="signup-age-group"
-                      value={ageGroup}
+                    <input
+                      id="signup-dob"
+                      type="date"
+                      required
+                      max={new Date().toISOString().slice(0, 10)}
+                      value={dateOfBirth}
                       onChange={(e) => {
-                        const next = e.target.value as AgeGroup;
-                        setAgeGroup(next);
-                        if (next !== '18_plus') setCommsChecked(false);
+                        const val = e.target.value;
+                        setDateOfBirth(val);
+                        if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
+                          const [y, m, d] = val.split('-').map(Number);
+                          const now = new Date();
+                          let age = now.getUTCFullYear() - y;
+                          if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) {
+                            age -= 1;
+                          }
+                          if (age < 18) setCommsChecked(false);
+                        }
                       }}
                       className="w-full min-h-[34px] px-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#FFFFFF]"
-                    >
-                      <option value="18_plus">18 years or older</option>
-                      <option value="13_to_17">13 to 17 years (Parent/Guardian consent required)</option>
-                      <option value="under_13">Under 13 years (Child safety + Guardian consent)</option>
-                    </select>
+                    />
+                    <p className="text-[10px] text-[var(--text-muted)]">
+                      Only birth year, birth month, and eligibility outcome are stored. Full birth date is discarded immediately after server evaluation.
+                    </p>
                   </div>
                 )}
 

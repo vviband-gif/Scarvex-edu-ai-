@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const apiBaseUrl =
   String(process.env.SCARVEX_API_BASE_URL || '').trim() ||
-  'https://ais-pre-js26q3yckdzhok3zqhxizh-1044045998582.asia-southeast1.run.app';
+  'https://scarvexeduai.ai.studio';
 
 contextBridge.exposeInMainWorld('__SCARVEX_API_BASE__', apiBaseUrl);
 

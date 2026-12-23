@@ -22,6 +22,7 @@ import { useStudy } from '../context/StudyContext';
 import { auth, db } from '../lib/firebase';
 import { AdminSeoAuditPanel } from './AdminSeoAuditPanel';
 import { AdminCompliancePanel } from './AdminCompliancePanel';
+import { AdminConsentPanel } from './consent/AdminConsentPanel';
 
 const ADMIN_EMAIL = 'vviband@gmail.com';
 
@@ -117,7 +118,7 @@ export function AdminControlCenterView() {
   const [moderationReports, setModerationReports] = useState<ModerationReportRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [adminTab, setAdminTab] = useState<'operations' | 'compliance'>('operations');
+  const [adminTab, setAdminTab] = useState<'operations' | 'compliance' | 'consent'>('operations');
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -361,10 +362,23 @@ export function AdminControlCenterView() {
         >
           Compliance &amp; Privacy
         </button>
+        <button
+          type="button"
+          onClick={() => setAdminTab('consent')}
+          className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+            adminTab === 'consent'
+              ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          Parent Consent
+        </button>
       </div>
 
       {adminTab === 'compliance' ? (
         <AdminCompliancePanel />
+      ) : adminTab === 'consent' ? (
+        <AdminConsentPanel />
       ) : loading && !overview ? (
         <div className="p-10 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] flex items-center justify-center gap-2 text-sm text-[var(--text-secondary)]">
           <Loader2 className="w-4 h-4 animate-spin text-[#D0D0D0]" />

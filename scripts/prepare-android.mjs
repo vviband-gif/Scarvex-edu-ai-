@@ -91,7 +91,10 @@ if (!fs.existsSync(path.join(webDir, 'index.html'))) {
 }
 
 // 3. Install compatible Capacitor 6 packages without bloating Cloud Run package.json
-if (!fs.existsSync(path.join(ROOT, 'node_modules', '@capacitor', 'android'))) {
+if (
+  !fs.existsSync(path.join(ROOT, 'node_modules', '@capacitor', 'android')) ||
+  !fs.existsSync(path.join(ROOT, 'node_modules', '@capacitor', 'browser'))
+) {
   console.log('Installing Capacitor 6 Android packages locally (no-save, keeps web package.json clean)...');
   runNpm([
     'install',
