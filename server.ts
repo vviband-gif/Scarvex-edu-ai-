@@ -28,6 +28,7 @@ import {
   validateBase64Pdf,
 } from './serverSecurity.ts';
 import { registerPhoneAuthRoutes } from './serverPhoneAuth.ts';
+import { registerNativeAuthRoutes } from './serverNativeAuth.ts';
 import { injectSeoIntoHtml, registerSeoRoutes } from './serverSeo.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1790,6 +1791,9 @@ Rules:
 
   // 10B. Mobile Number & Configurable SMS OTP Verification Routes
   registerPhoneAuthRoutes(app);
+
+  // 10B2. Native System-Browser OAuth Handoff (Android APK & Windows EXE)
+  registerNativeAuthRoutes(app);
 
   // 10C. Google SEO, Search Console Verification, Dynamic Sitemap, Robots.txt & Canonical Redirects
   registerSeoRoutes(app, __dirname);

@@ -18,4 +18,5 @@ contextBridge.exposeInMainWorld('scarvexDesktop', {
   notify: (payload) => ipcRenderer.invoke('scarvex:notify', payload),
   toggleFullscreen: () => ipcRenderer.invoke('scarvex:toggle-fullscreen'),
   checkForUpdates: () => ipcRenderer.invoke('scarvex:check-for-updates'),
+  openExternal: (url) => ipcRenderer.invoke('scarvex:open-external', url),
 });

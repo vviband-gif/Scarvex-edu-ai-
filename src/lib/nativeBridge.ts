@@ -43,6 +43,7 @@ export interface ScarvexDesktopBridge {
     version?: string;
     message?: string;
   }>;
+  openExternal?: (url: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 interface CapacitorLike {
@@ -55,6 +56,10 @@ interface CapacitorLike {
         cb: (data: { canGoBack?: boolean }) => void,
       ) => Promise<{ remove: () => Promise<void> }> | { remove: () => void };
       exitApp?: () => void;
+    };
+    Browser?: {
+      open?: (options: { url: string }) => Promise<void>;
+      close?: () => Promise<void>;
     };
   };
 }
@@ -284,5 +289,55 @@ export async function checkDesktopUpdate(): Promise<{
     return await window.scarvexDesktop.checkForUpdates();
   } catch {
     return { supported: false, status: 'error', message: 'Could not reach update server.' };
+  }
+}
+
+/**
+ * Opens a strictly HTTPS URL in the OS default browser (Electron) or Chrome Custom Tab (Android APK)
+ * so Google & Apple OAuth run outside embedded WebViews (avoiding 403 disallowed_useragent).
+ */
+export async function openSystemBrowser(rawUrl: string): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'https:') return false;
+  const safeUrl = parsed.toString();
+
+  if (window.scarvexDesktop?.openExternal) {
+    const res = await window.scarvexDesktop.openExternal(safeUrl).catch(() => ({ ok: false }));
+    if (res.ok) return true;
+  }
+
+  const browserPlugin = window.Capacitor?.Plugins?.Browser;
+  if (browserPlugin?.open) {
+    try {
+      await browserPlugin.open({ url: safeUrl });
+      return true;
+    } catch {
+      // fall through to window.open fallback
+    }
+  }
+
+  try {
+    const opened = window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    return Boolean(opened);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Closes an open Chrome Custom Tab on Android Capacitor builds after OAuth completes.
+ */
+export async function closeSystemBrowser(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    await window.Capacitor?.Plugins?.Browser?.close?.();
+  } catch {
+    // non-fatal
   }
 }

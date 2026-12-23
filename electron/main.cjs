@@ -604,6 +604,19 @@ function setupIpcHandlers() {
   });
 
   ipcMain.handle('scarvex:check-for-updates', async () => performUpdateCheck(false));
+
+  ipcMain.handle('scarvex:open-external', (_event, rawUrl) => {
+    try {
+      const parsed = new URL(String(rawUrl || ''));
+      if (parsed.protocol !== 'https:') {
+        return { ok: false, error: 'Only HTTPS URLs can be opened externally.' };
+      }
+      void shell.openExternal(parsed.toString());
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Invalid external URL.' };
+    }
+  });
 }
 
 async function performUpdateCheck(interactive) {

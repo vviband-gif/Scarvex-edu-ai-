@@ -36,6 +36,10 @@ import { StudyProvider, useStudy } from './context/StudyContext';
 import { useViewportMode } from './hooks/useViewportMode';
 import { useSeoHead } from './hooks/useSeoHead';
 import { PublicSeoPages } from './components/seo/PublicSeoPages';
+import {
+  isNativeOAuthBridgeUrl,
+  NativeOAuthBridgeView,
+} from './components/NativeOAuthBridgeView';
 import { initConsentGatedAnalytics, trackSeoPageView } from './lib/analytics';
 import { isPublicSeoPath, normalizePathname } from './lib/seoConfig';
 import { auth, sendEmailVerification } from './lib/firebase';
@@ -651,6 +655,10 @@ function ScarvexWorkspace() {
     if (seed) setMusicLaunchSeed(seed);
     setActiveSection('music_studio');
   };
+
+  if (isNativeOAuthBridgeUrl()) {
+    return <NativeOAuthBridgeView />;
+  }
 
   if (verifyRoute.isVerify) {
     return (

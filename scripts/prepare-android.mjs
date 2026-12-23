@@ -102,6 +102,7 @@ if (!fs.existsSync(path.join(ROOT, 'node_modules', '@capacitor', 'android'))) {
     '@capacitor/core@6',
     '@capacitor/android@6',
     '@capacitor/app@6',
+    '@capacitor/browser@6',
     '@capacitor/cli@6',
   ]);
 }

@@ -7,6 +7,7 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  ExternalLink,
   GraduationCap,
   KeyRound,
   Loader2,
@@ -17,6 +18,7 @@ import {
   School,
   ShieldCheck,
   User as UserIcon,
+  X,
 } from 'lucide-react';
 import {
   appleProvider,
@@ -24,16 +26,24 @@ import {
   browserLocalPersistence,
   browserSessionPersistence,
   createUserWithEmailAndPassword,
+  GoogleAuthProvider,
   googleProvider,
   RecaptchaVerifier,
   sendEmailVerification,
   sendPasswordResetEmail,
   setPersistence,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPhoneNumber,
   signInWithPopup,
   updateProfile,
 } from '../lib/firebase';
+import {
+  closeSystemBrowser,
+  detectScarvexRuntime,
+  isNativeApp,
+  openSystemBrowser,
+} from '../lib/nativeBridge';
 import {
   readLastLoginPortalRole,
   savePendingAccountRole,
@@ -74,6 +84,57 @@ import { AuthCreatorCredit } from './BrandAttribution';
 export const SCARVEX_LOGO = '/logo.png';
 
 type CardMode = 'login' | 'signup' | 'forgot' | 'phone';
+
+function formatFirebaseAuthError(err: unknown, contextLabel = 'Sign-in'): string {
+  const code = (err as { code?: string })?.code || '';
+  const rawMessage = err instanceof Error ? err.message : String(err ?? '');
+
+  if (/disallowed_useragent/i.test(rawMessage)) {
+    return `${contextLabel} must open in your device browser. Please tap the button again to continue safely.`;
+  }
+
+  switch (code) {
+    case 'auth/popup-blocked':
+      return 'Sign-in popup was blocked by your browser. Allow popups for this site and try again.';
+    case 'auth/popup-closed-by-user':
+      return `${contextLabel} window was closed before finishing. Tap the button to try again.`;
+    case 'auth/cancelled-popup-request':
+      return `Another ${contextLabel.toLowerCase()} window was opened. Please try again.`;
+    case 'auth/unauthorized-domain':
+      return 'This app domain is not authorized in Firebase Authentication settings yet. Please add it or sign in via the web app.';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using a different sign-in method. Sign in with your original method first.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'Incorrect email or password. Please check your details and try again.';
+    case 'auth/user-not-found':
+      return 'No account found for this email address. Switch to Create Account to sign up.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/email-already-in-use':
+      return 'This email is already registered. Switch to Sign In or use Forgot Password.';
+    case 'auth/weak-password':
+      return 'Password is too weak. Use at least 6 characters with a mix of letters and numbers.';
+    case 'auth/user-disabled':
+      return 'This account has been disabled. Contact support if you think this is a mistake.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a minute and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error. Check your internet connection and try again.';
+    case 'auth/operation-not-allowed':
+      return `${contextLabel} is not enabled in Firebase Console → Authentication → Sign-in method yet. Use another sign-in option or Guest.`;
+    default:
+      return rawMessage && rawMessage.trim() ? rawMessage : `${contextLabel} failed. Please try again.`;
+  }
+}
+
+function isSafeHttpsUrl(rawUrl: string): boolean {
+  try {
+    return new URL(rawUrl).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 interface AuthCardFormProps {
   /** Compact spacing for fitting cleanly inside mobile onboarding screen */
@@ -160,9 +221,15 @@ export function AuthCardForm({
   const [loadingStage, setLoadingStage] = useState<string>('Authenticating...');
   const [loadingProgress, setLoadingProgress] = useState<number>(35);
   const [authConfirmed, setAuthConfirmed] = useState(false);
+  const [nativeAuthUrl, setNativeAuthUrl] = useState<string | null>(null);
+  const [nativeAuthProvider, setNativeAuthProvider] = useState<'google' | 'apple' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [errorSeq, setErrorSeq] = useState(0);
   const [info, setInfo] = useState<string | null>(null);
+
+  const nativePollTimerRef = useRef<number | null>(null);
+  const nativeAuthSessionRef = useRef<{ state: string; pollToken: string } | null>(null);
+  const nativePollAbortRef = useRef<boolean>(false);
 
   const isMinorSignup = !isTeacher && (ageGroup === 'under_13' || ageGroup === '13_to_17');
 
@@ -183,6 +250,46 @@ export function AuthCardForm({
     }, 1000);
     return () => window.clearInterval(id);
   }, [resendCooldownSec]);
+
+  const clearNativePolling = () => {
+    nativePollAbortRef.current = true;
+    if (nativePollTimerRef.current !== null) {
+      window.clearTimeout(nativePollTimerRef.current);
+      nativePollTimerRef.current = null;
+    }
+    setNativeAuthUrl(null);
+    setNativeAuthProvider(null);
+  };
+
+  const cancelNativeAuth = (silent = false) => {
+    const active = nativeAuthSessionRef.current;
+    nativeAuthSessionRef.current = null;
+    clearNativePolling();
+    if (active) {
+      fetch('/api/auth/native/cancel', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${active.pollToken}`,
+        },
+        body: JSON.stringify({ state: active.state }),
+      }).catch(() => {});
+    }
+    if (!silent) {
+      setLoadingBtn(null);
+      setInfo('Browser sign-in cancelled.');
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      nativePollAbortRef.current = true;
+      if (nativePollTimerRef.current !== null) {
+        window.clearTimeout(nativePollTimerRef.current);
+        nativePollTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const raiseError = (msg: string) => {
     setError(msg);
@@ -218,82 +325,249 @@ export function AuthCardForm({
     setOtpChallengeId('');
   };
 
-  const handleGoogle = async () => {
+  const linkPendingPhoneIfAny = async (user: { getIdToken: () => Promise<string> }) => {
+    if (!verifiedPhoneProof) return;
+    const idToken = await user.getIdToken();
+    await linkVerifiedPhoneToAccount({
+      idToken,
+      verificationProof: verifiedPhoneProof.verificationProof,
+      phoneE164: verifiedPhoneProof.phoneE164,
+    }).catch(() => {});
+    await refreshPhoneStatus().catch(() => {});
+  };
+
+  const runNativeBrowserOAuth = async (provider: 'google' | 'apple') => {
+    const providerLabel = provider === 'apple' ? 'Apple' : 'Google';
+    cancelNativeAuth(true);
+    nativePollAbortRef.current = false;
+
+    const platform =
+      detectScarvexRuntime() === 'windows-electron' ? 'windows' : 'android';
+
+    setLoadingStage(`Preparing secure ${providerLabel} browser sign-in...`);
+    setLoadingProgress(35);
+
+    const startResp = await fetch('/api/auth/native/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider, platform }),
+    });
+    const startData = (await startResp.json().catch(() => ({}))) as {
+      ok?: boolean;
+      state?: string;
+      pollToken?: string;
+      authUrl?: string;
+      expiresAtMs?: number;
+      error?: string;
+    };
+
+    if (
+      !startResp.ok ||
+      !startData.ok ||
+      !startData.state ||
+      !startData.pollToken ||
+      !startData.authUrl ||
+      !isSafeHttpsUrl(startData.authUrl)
+    ) {
+      throw new Error(
+        startData.error ||
+          `Could not start ${providerLabel} browser sign-in. Please ensure the app server is reachable.`,
+      );
+    }
+
+    const session = { state: startData.state, pollToken: startData.pollToken };
+    const authUrl = startData.authUrl;
+    const deadlineMs =
+      typeof startData.expiresAtMs === 'number'
+        ? startData.expiresAtMs
+        : Date.now() + 5 * 60 * 1000;
+
+    nativeAuthSessionRef.current = session;
+    setNativeAuthUrl(authUrl);
+    setNativeAuthProvider(provider);
+
+    const opened = await openSystemBrowser(authUrl);
+    setLoadingStage(
+      opened
+        ? `Finish ${providerLabel} sign-in in your browser...`
+        : `Tap "Open browser to sign in" below`,
+    );
+    setLoadingProgress(62);
+    setInfo(
+      opened
+        ? `${providerLabel} opened in your browser. Complete sign-in there and return to SCARVEX automatically.`
+        : `Tap "Open browser to sign in" below to finish signing in with ${providerLabel}.`,
+    );
+
+    let consecutiveNetworkErrors = 0;
+
+    const pollOnce = async (): Promise<void> => {
+      if (nativePollAbortRef.current || nativeAuthSessionRef.current?.state !== session.state) {
+        return;
+      }
+      if (Date.now() >= deadlineMs) {
+        cancelNativeAuth(true);
+        setLoadingBtn(null);
+        raiseError(`${providerLabel} sign-in timed out. Please try again.`);
+        return;
+      }
+
+      try {
+        const pollResp = await fetch(
+          `/api/auth/native/poll?state=${encodeURIComponent(session.state)}`,
+          {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${session.pollToken}` },
+            cache: 'no-store',
+          },
+        );
+        consecutiveNetworkErrors = 0;
+        const pollData = (await pollResp.json().catch(() => ({}))) as {
+          ok?: boolean;
+          status?: string;
+          provider?: 'google' | 'apple';
+          idToken?: string | null;
+          accessToken?: string | null;
+          error?: string;
+        };
+
+        if (nativePollAbortRef.current || nativeAuthSessionRef.current?.state !== session.state) {
+          return;
+        }
+
+        if (pollResp.status === 404 || pollData.status === 'expired') {
+          cancelNativeAuth(true);
+          setLoadingBtn(null);
+          raiseError(pollData.error || 'Sign-in session expired. Please try again.');
+          return;
+        }
+
+        if (pollResp.status === 403 || pollResp.status === 400) {
+          cancelNativeAuth(true);
+          setLoadingBtn(null);
+          raiseError(pollData.error || 'Sign-in session was rejected. Please try again.');
+          return;
+        }
+
+        if (pollData.status === 'failed') {
+          cancelNativeAuth(true);
+          setLoadingBtn(null);
+          raiseError(pollData.error || `${providerLabel} sign-in failed in browser.`);
+          return;
+        }
+
+        if (pollData.status === 'completed' && pollData.ok) {
+          nativeAuthSessionRef.current = null;
+          clearNativePolling();
+          setLoadingStage('Completing encrypted session...');
+          setLoadingProgress(88);
+
+          const credential =
+            provider === 'google'
+              ? GoogleAuthProvider.credential(
+                  pollData.idToken || null,
+                  pollData.accessToken || null,
+                )
+              : appleProvider.credential({
+                  idToken: pollData.idToken || undefined,
+                  accessToken: pollData.accessToken || undefined,
+                });
+
+          const cred = await signInWithCredential(auth, credential);
+          await closeSystemBrowser();
+          if (cred.user) {
+            await linkPendingPhoneIfAny(cred.user);
+          }
+          setAuthConfirmed(true);
+          setInfo(null);
+          setLoadingStage('Authentication confirmed');
+          setLoadingProgress(100);
+          setLoadingBtn(null);
+          onAuthSuccess?.();
+          return;
+        }
+      } catch (err) {
+        if (nativePollAbortRef.current || nativeAuthSessionRef.current?.state !== session.state) {
+          return;
+        }
+        // Only abort immediately on Firebase credential errors; tolerate brief network pauses while browser is foregrounded
+        const code = (err as { code?: string })?.code || '';
+        if (code.startsWith('auth/')) {
+          cancelNativeAuth(true);
+          setLoadingBtn(null);
+          raiseError(formatFirebaseAuthError(err, `${providerLabel} Sign-In`));
+          return;
+        }
+        consecutiveNetworkErrors += 1;
+        if (consecutiveNetworkErrors >= 10) {
+          cancelNativeAuth(true);
+          setLoadingBtn(null);
+          raiseError('Lost connection while waiting for browser sign-in. Check your internet and try again.');
+          return;
+        }
+      }
+
+      if (!nativePollAbortRef.current && nativeAuthSessionRef.current?.state === session.state) {
+        nativePollTimerRef.current = window.setTimeout(() => {
+          void pollOnce();
+        }, 1500);
+      }
+    };
+
+    nativePollTimerRef.current = window.setTimeout(() => {
+      void pollOnce();
+    }, 1500);
+  };
+
+  const handleOAuthSignIn = async (provider: 'google' | 'apple') => {
+    const providerLabel = provider === 'apple' ? 'Apple' : 'Google';
     setError(null);
     setInfo(null);
     setAuthConfirmed(false);
-    setLoadingBtn('google');
-    setLoadingStage('Connecting with Google...');
+    setLoadingBtn(provider);
+    setLoadingStage(`Connecting with ${providerLabel}...`);
     setLoadingProgress(40);
     persistRoleBeforeAuth();
+
+    let keptLoadingForNativePoll = false;
     try {
       await applySelectedPersistence();
-      setLoadingStage('Awaiting Google verification...');
+
+      if (isNativeApp()) {
+        await runNativeBrowserOAuth(provider);
+        keptLoadingForNativePoll = true;
+        return;
+      }
+
+      setLoadingStage(`Awaiting ${providerLabel} verification...`);
       setLoadingProgress(70);
-      const cred = await signInWithPopup(auth, googleProvider);
-      if (verifiedPhoneProof && cred.user) {
-        const idToken = await cred.user.getIdToken();
-        await linkVerifiedPhoneToAccount({
-          idToken,
-          verificationProof: verifiedPhoneProof.verificationProof,
-          phoneE164: verifiedPhoneProof.phoneE164,
-        }).catch(() => {});
-        await refreshPhoneStatus().catch(() => {});
+      const cred = await signInWithPopup(
+        auth,
+        provider === 'apple' ? appleProvider : googleProvider,
+      );
+      if (cred.user) {
+        await linkPendingPhoneIfAny(cred.user);
       }
       setAuthConfirmed(true);
       setLoadingStage('Authentication confirmed');
       setLoadingProgress(100);
       onAuthSuccess?.();
     } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/popup-closed-by-user') {
-        raiseError('Google sign-in popup was closed.');
-      } else {
-        raiseError(err instanceof Error ? err.message : 'Google sign-in failed.');
-      }
+      cancelNativeAuth(true);
+      raiseError(formatFirebaseAuthError(err, `${providerLabel} Sign-In`));
     } finally {
-      setLoadingBtn(null);
+      if (!keptLoadingForNativePoll) {
+        setLoadingBtn(null);
+      }
     }
   };
 
+  const handleGoogle = async () => {
+    await handleOAuthSignIn('google');
+  };
+
   const handleApple = async () => {
-    setError(null);
-    setInfo(null);
-    setAuthConfirmed(false);
-    setLoadingBtn('apple');
-    setLoadingStage('Connecting with Apple...');
-    setLoadingProgress(40);
-    persistRoleBeforeAuth();
-    try {
-      await applySelectedPersistence();
-      setLoadingStage('Awaiting Apple verification...');
-      setLoadingProgress(70);
-      const cred = await signInWithPopup(auth, appleProvider);
-      if (verifiedPhoneProof && cred.user) {
-        const idToken = await cred.user.getIdToken();
-        await linkVerifiedPhoneToAccount({
-          idToken,
-          verificationProof: verifiedPhoneProof.verificationProof,
-          phoneE164: verifiedPhoneProof.phoneE164,
-        }).catch(() => {});
-        await refreshPhoneStatus().catch(() => {});
-      }
-      setAuthConfirmed(true);
-      setLoadingStage('Authentication confirmed');
-      setLoadingProgress(100);
-      onAuthSuccess?.();
-    } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/operation-not-allowed') {
-        raiseError(
-          'Enable Apple Sign-In in Firebase Console → Authentication → Sign-in method, or use Google / Guest.',
-        );
-      } else {
-        raiseError(err instanceof Error ? err.message : 'Apple sign-in failed.');
-      }
-    } finally {
-      setLoadingBtn(null);
-    }
+    await handleOAuthSignIn('apple');
   };
 
   const dispatchOtpCode = async (purpose: 'signup' | 'login'): Promise<boolean> => {
@@ -353,12 +627,7 @@ export function AuthCardForm({
       setInfo(`6-digit verification code sent to ${data.maskedPhone || validated.masked}.`);
       return true;
     } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/operation-not-allowed') {
-        raiseError('Phone verification is disabled in Firebase Console. Use Email, Google, or Guest.');
-      } else {
-        raiseError(err instanceof Error ? err.message : 'Network error sending verification code.');
-      }
+      raiseError(formatFirebaseAuthError(err, 'Phone Verification'));
       return false;
     } finally {
       setLoadingBtn(null);
@@ -427,7 +696,7 @@ export function AuthCardForm({
         setLoadingProgress(100);
         setInfo('Password reset link sent. Check your inbox and spam folder.');
       } catch (err) {
-        raiseError(err instanceof Error ? err.message : 'Could not send reset email.');
+        raiseError(formatFirebaseAuthError(err, 'Password Reset'));
       } finally {
         setLoadingBtn(null);
       }
@@ -543,18 +812,12 @@ export function AuthCardForm({
       setLoadingProgress(100);
       onAuthSuccess?.();
     } catch (err) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/operation-not-allowed') {
-        raiseError(
-          'Enable Email/Password in Firebase Console → Sign-in method, or use Continue with Google / Guest.',
-        );
-      } else if (code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
-        raiseError('Incorrect email or password.');
-      } else if (code === 'auth/email-already-in-use') {
-        raiseError('Email already registered. Switch to Sign In.');
-      } else {
-        raiseError(err instanceof Error ? err.message : 'Authentication failed.');
-      }
+      raiseError(
+        formatFirebaseAuthError(
+          err,
+          mode === 'signup' ? 'Account Creation' : 'Email/Password Sign-In',
+        ),
+      );
     } finally {
       setLoadingBtn(null);
     }
@@ -630,8 +893,8 @@ export function AuthCardForm({
         `Mobile number ${data.maskedPhone || otpMaskedPhone} verified! Complete sign-in with Email or Google below to link your verified phone.`,
       );
       setMode('login');
-    } catch {
-      raiseError('Invalid or expired OTP code.');
+    } catch (err) {
+      raiseError(formatFirebaseAuthError(err, 'OTP Verification'));
     } finally {
       setLoadingBtn(null);
     }
@@ -872,18 +1135,46 @@ export function AuthCardForm({
       {/* Custom SCARVEX Authentication Orbital Loader (Only active during real Firebase auth calls) */}
       <AnimatePresence>
         {(loadingBtn !== null || authConfirmed) && (
-          <div className="mb-2.5">
+          <div className="mb-2.5 space-y-2">
             <ScarvexAuthLoader
               label={loadingStage}
               sublabel={
                 authConfirmed
                   ? 'Preparing your study workspace'
-                  : 'Encrypted Firebase session check'
+                  : nativeAuthUrl
+                    ? 'Waiting for secure browser handoff'
+                    : 'Encrypted Firebase session check'
               }
               confirmed={authConfirmed}
               progress={loadingProgress}
               logoSrc={SCARVEX_LOGO}
             />
+
+            {nativeAuthUrl && !authConfirmed && (
+              <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    void openSystemBrowser(nativeAuthUrl);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#FFFFFF] px-3 py-1.5 text-[11px] font-semibold text-[#000000] hover:bg-[#E4E4E7] transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Open browser to sign in
+                    {nativeAuthProvider ? ` (${nativeAuthProvider === 'apple' ? 'Apple' : 'Google'})` : ''}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => cancelNativeAuth(false)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
+                >
+                  <X className="w-3 h-3 shrink-0" />
+                  <span>Cancel</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
       </AnimatePresence>
