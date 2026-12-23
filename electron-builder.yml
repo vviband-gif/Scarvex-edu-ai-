@@ -24,6 +24,7 @@ win:
         - x64
   icon: build-resources/icon.png
 nsis:
+  include: build-resources/installer.nsh
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true

@@ -117,6 +117,20 @@ if (!fs.existsSync(path.join(ANDROID_DIR, 'settings.gradle')) &&
 console.log('Applying SCARVEX EDU AI native Android configuration & resources...');
 copyRecursive(OVERLAY_DIR, ANDROID_DIR);
 
+const resDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res');
+
+// Remove Capacitor's default blue-X adaptive icon vectors so Android 12+ never falls back to them
+for (const staleRel of [
+  path.join('drawable', 'ic_launcher_background.xml'),
+  path.join('drawable', 'ic_launcher_foreground.xml'),
+  path.join('drawable-v24', 'ic_launcher_foreground.xml'),
+]) {
+  const stalePath = path.join(resDir, staleRel);
+  if (fs.existsSync(stalePath)) {
+    fs.unlinkSync(stalePath);
+  }
+}
+
 const iconSrc = path.join(ROOT, 'public', 'pwa-512x512.png');
 const splashSrc = path.join(ROOT, 'public', 'pwa-maskable-512x512.png');
 if (fs.existsSync(iconSrc)) {
@@ -128,7 +142,7 @@ if (fs.existsSync(iconSrc)) {
     'mipmap-xxxhdpi',
   ];
   for (const dir of mipmapDirs) {
-    const targetDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', dir);
+    const targetDir = path.join(resDir, dir);
     fs.mkdirSync(targetDir, { recursive: true });
     fs.copyFileSync(iconSrc, path.join(targetDir, 'ic_launcher.png'));
     fs.copyFileSync(iconSrc, path.join(targetDir, 'ic_launcher_round.png'));
@@ -138,9 +152,20 @@ if (fs.existsSync(iconSrc)) {
   }
 }
 if (fs.existsSync(splashSrc)) {
-  const drawableDir = path.join(ANDROID_DIR, 'app', 'src', 'main', 'res', 'drawable');
+  const drawableDir = path.join(resDir, 'drawable');
   fs.mkdirSync(drawableDir, { recursive: true });
   fs.copyFileSync(splashSrc, path.join(drawableDir, 'splash.png'));
+  fs.copyFileSync(splashSrc, path.join(drawableDir, 'scarvex_splash_logo.png'));
+
+  // Replace Capacitor's default portrait/landscape density splash.png files too
+  for (const entry of fs.readdirSync(resDir, { withFileTypes: true })) {
+    if (entry.isDirectory() && /^drawable-(port|land)-/.test(entry.name)) {
+      const targetSplash = path.join(resDir, entry.name, 'splash.png');
+      if (fs.existsSync(targetSplash)) {
+        fs.copyFileSync(splashSrc, targetSplash);
+      }
+    }
+  }
 }
 
 // 6. Sync Capacitor web assets & plugins
@@ -174,6 +199,11 @@ const requiredFiles = [
   path.join('app', 'src', 'main', 'AndroidManifest.xml'),
   path.join('app', 'src', 'main', 'res', 'xml', 'data_extraction_rules.xml'),
   path.join('app', 'src', 'main', 'res', 'xml', 'network_security_config.xml'),
+  path.join('app', 'src', 'main', 'res', 'values', 'styles.xml'),
+  path.join('app', 'src', 'main', 'res', 'values-v31', 'styles.xml'),
+  path.join('app', 'src', 'main', 'res', 'drawable', 'scarvex_splash_icon.xml'),
+  path.join('app', 'src', 'main', 'res', 'drawable', 'scarvex_splash_logo.png'),
+  path.join('app', 'src', 'main', 'res', 'mipmap-anydpi-v26', 'ic_launcher.xml'),
   path.join('app', 'src', 'main', 'java', 'com', 'scarvexlabs', 'eduai', 'MainActivity.java'),
   path.join('app', 'src', 'main', 'assets', 'public', 'index.html'),
 ];
