@@ -42,18 +42,25 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK & licenses
-  uses: android-actions/setup-android@v4
-  with:
-    packages: platform-tools
+      - name: Setup Android SDK & required API 34 packages
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
 
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set +o pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
 
       - name: Validate backend API URL
         id: config
+        shell: bash
         env:
           INPUT_URL: ${{ github.event.inputs.api_base_url }}
         run: |
           TARGET_URL="${INPUT_URL:-$DEFAULT_API_BASE_URL}"
+          TARGET_URL="$(printf '%s' "$TARGET_URL" | tr -d '\r' | sed 's:/*$::')"
           case "$TARGET_URL" in
             https://*|http://*)
               echo "api_url=$TARGET_URL" >> "$GITHUB_OUTPUT"
@@ -65,7 +72,7 @@ jobs:
           esac
 
       - name: Install web dependencies
-        run: npm install --legacy-peer-deps
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Type-check web app
         run: npm run lint
@@ -82,7 +89,13 @@ jobs:
 
       - name: Build Android APK with Gradle
         working-directory: android
+        shell: bash
         run: |
+          SDK_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          if [ -n "$SDK_DIR" ] && [ ! -f local.properties ]; then
+            echo "sdk.dir=$SDK_DIR" > local.properties
+          fi
+          sed -i 's/\r$//' gradlew
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
           test -f app/build/outputs/apk/debug/app-debug.apk
@@ -112,34 +125,47 @@ jobs:
 
       - name: Validate backend API URL
         id: config
-        shell: pwsh
+        shell: bash
         env:
           INPUT_URL: ${{ github.event.inputs.api_base_url }}
         run: |
-          $targetUrl = if ([string]::IsNullOrWhiteSpace($env:INPUT_URL)) { $env:DEFAULT_API_BASE_URL } else { $env:INPUT_URL.Trim() }
-          if ($targetUrl -notmatch '^https?://') {
-            Write-Error "api_base_url must start with https:// or http://"
-            exit 1
-          }
-          "api_url=$targetUrl" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          TARGET_URL="${INPUT_URL:-$DEFAULT_API_BASE_URL}"
+          TARGET_URL="$(printf '%s' "$TARGET_URL" | tr -d '\r' | sed 's:/*$::')"
+          case "$TARGET_URL" in
+            https://*|http://*)
+              echo "api_url=$TARGET_URL" >> "$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "ERROR: api_base_url must start with https:// or http://" >&2
+              exit 1
+              ;;
+          esac
 
       - name: Install web dependencies
-        run: npm install --legacy-peer-deps
+        run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Type-check web app
         run: npm run lint
 
-      - name: Build production web app & Windows EXEs
+      - name: Build production web app
         env:
+          VITE_API_BASE_URL: ${{ steps.config.outputs.api_url }}
+        run: npm run build
+
+      - name: Build Windows EXEs
+        env:
+          SKIP_WEB_BUILD: '1'
           VITE_API_BASE_URL: ${{ steps.config.outputs.api_url }}
           SCARVEX_API_BASE_URL: ${{ steps.config.outputs.api_url }}
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run windows:build
 
       - name: Verify Windows EXE outputs
-        shell: pwsh
+        shell: bash
         run: |
-          Get-ChildItem release/windows/*.exe | Select-Object Name, Length
+          test -s release/windows/SCARVEX_EDU_AI.exe
+          test -s release/windows/SCARVEX_EDU_AI_Portable.exe
+          ls -lh release/windows/*.exe
 
       - name: Upload Windows Installer EXE artifact
         uses: actions/upload-artifact@v4

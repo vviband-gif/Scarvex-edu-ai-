@@ -10,7 +10,11 @@ files:
   - build-resources/icon.png
   - package.json
 asar: true
+asarUnpack:
+  - build-resources/**
 compression: normal
+forceCodeSigning: false
+publish: null
 win:
   target:
     - target: nsis

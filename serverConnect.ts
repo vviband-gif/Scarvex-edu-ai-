@@ -779,12 +779,23 @@ export function registerConnectRoutes(app: express.Express) {
         return;
       }
 
-      if (!rawData) {
+      const cleanBase64 = rawData.replace(/\s+/g, '');
+      if (!cleanBase64) {
         res.status(400).json({ error: 'Empty file payload.' });
         return;
       }
+      if (cleanBase64.length > Math.ceil((rule.maxBytes * 4) / 3) + 16) {
+        res.status(413).json({
+          error: `File exceeds maximum allowed size (${Math.round(rule.maxBytes / (1024 * 1024))} MB).`,
+        });
+        return;
+      }
+      if (!/^[A-Za-z0-9+/]+=*$/.test(cleanBase64)) {
+        res.status(400).json({ error: 'Malformed base64 file encoding.' });
+        return;
+      }
 
-      const buffer = Buffer.from(rawData, 'base64');
+      const buffer = Buffer.from(cleanBase64, 'base64');
       if (buffer.length === 0 || buffer.length > rule.maxBytes) {
         res.status(413).json({
           error: `File exceeds maximum allowed size (${Math.round(rule.maxBytes / (1024 * 1024))} MB).`,

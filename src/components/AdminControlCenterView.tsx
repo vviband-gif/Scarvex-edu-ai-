@@ -344,7 +344,7 @@ export function AdminControlCenterView() {
           onClick={() => setAdminTab('operations')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
             adminTab === 'operations'
-              ? 'border-[#0A7AFF] bg-[#0A7AFF]/15 text-[var(--text-primary)]'
+              ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]'
               : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >
@@ -355,7 +355,7 @@ export function AdminControlCenterView() {
           onClick={() => setAdminTab('compliance')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-colors ${
             adminTab === 'compliance'
-              ? 'border-[#0A7AFF] bg-[#0A7AFF]/15 text-[var(--text-primary)]'
+              ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--accent)]'
               : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
           }`}
         >

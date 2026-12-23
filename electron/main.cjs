@@ -263,6 +263,8 @@ function startLocalAppServer() {
       res.writeHead(200, {
         'Content-Type': contentType,
         'X-Content-Type-Options': 'nosniff',
+        'X-Frame-Options': 'DENY',
+        'Referrer-Policy': 'no-referrer',
         'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=31536000, immutable',
       });
       fs.createReadStream(filePath).pipe(res);
@@ -514,7 +516,11 @@ function setupIpcHandlers() {
     if (!options || typeof options.dataBase64 !== 'string') {
       return { canceled: true, error: 'Invalid file payload.' };
     }
-    const buffer = Buffer.from(options.dataBase64, 'base64');
+    const cleanBase64 = options.dataBase64.replace(/\s+/g, '');
+    if (cleanBase64.length > Math.ceil((MAX_SAVE_FILE_BYTES * 4) / 3) + 16) {
+      return { canceled: true, error: 'File exceeds maximum allowed desktop save size (100 MB).' };
+    }
+    const buffer = Buffer.from(cleanBase64, 'base64');
     if (buffer.byteLength > MAX_SAVE_FILE_BYTES) {
       return { canceled: true, error: 'File exceeds maximum allowed desktop save size (100 MB).' };
     }

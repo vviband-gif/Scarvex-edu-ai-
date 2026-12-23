@@ -11,6 +11,7 @@ import { CertificateUnlockModal } from './components/CertificateUnlockModal';
 import { CertificatesView } from './components/CertificatesView';
 import { CodingAssistantView } from './components/CodingAssistantView';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { OfflineStatusBar } from './components/OfflineStatusBar';
 import { DashboardView } from './components/DashboardView';
 import { EcosystemViews } from './components/EcosystemViews';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -1207,6 +1208,7 @@ function ScarvexWorkspace() {
 
       <LegalDocumentModal />
       <CookieConsentBanner />
+      <OfflineStatusBar />
       {introOverlay}
     </>
   );

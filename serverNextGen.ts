@@ -302,10 +302,40 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 </body>
 </html>`;
 
-  const popupJs = `async function sha256Hex(str) {
-  const data = new TextEncoder().encode(str);
-  const hash = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(hash)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  const popupJs = `function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return bytes;
+}
+
+function constantTimeEq(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+async function verifyPin(pin, storedHash) {
+  if (!storedHash || !storedHash.startsWith('pbkdf2-sha256$')) return false;
+  const parts = storedHash.split('$');
+  if (parts.length !== 4) return false;
+  const iterations = Math.max(10000, parseInt(parts[1], 10) || 210000);
+  const salt = hexToBytes(parts[2]);
+  const expectedHex = parts[3];
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(pin),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const derived = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
+    keyMaterial,
+    256
+  );
+  const hex = Array.from(new Uint8Array(derived)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  return constantTimeEq(hex, expectedHex);
 }
 
 let currentConfig = null;
@@ -325,8 +355,8 @@ document.getElementById('toggleBtn').addEventListener('click', async () => {
   if (!currentConfig) return;
   if (currentConfig.active && currentConfig.pinHash) {
     const entered = document.getElementById('pinInput').value || '';
-    const hashed = await sha256Hex(entered);
-    if (hashed !== currentConfig.pinHash) {
+    const valid = await verifyPin(entered, currentConfig.pinHash);
+    if (!valid) {
       document.getElementById('status').textContent = 'Incorrect PIN. Study Lock remains active.';
       return;
     }
@@ -808,7 +838,13 @@ Provide 4 practical spatial objectives and 3 verification questions.`;
       ? req.body.allowedDomains.filter((d: unknown): d is string => typeof d === 'string').slice(0, 60)
       : ['google.com', 'scholar.google.com', 'wikipedia.org', 'khanacademy.org'];
     const rawPin = safeStr(req.body?.pin, 20);
-    const pinHash = rawPin ? crypto.createHash('sha256').update(rawPin).digest('hex') : '';
+    let pinHash = '';
+    if (rawPin) {
+      const salt = crypto.randomBytes(16).toString('hex');
+      const iterations = 210000;
+      const derived = crypto.pbkdf2Sync(rawPin, Buffer.from(salt, 'hex'), iterations, 32, 'sha256').toString('hex');
+      pinHash = `pbkdf2-sha256$${iterations}$${salt}$${derived}`;
+    }
     const dailyLimitMinutes = Math.max(15, Math.min(720, Math.round(Number(req.body?.dailyLimitMinutes) || 120)));
     const breakMinutes = Math.max(1, Math.min(60, Math.round(Number(req.body?.breakMinutes) || 5)));
     const studyScheduleLabel = safeStr(req.body?.studyScheduleLabel, 80) || 'Daily Focus Window';

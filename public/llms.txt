@@ -4,27 +4,28 @@
 
 ## About
 
-SCARVEX EDU AI is an adaptive AI learning platform built by Vignesh under SCARVEX LABS. It serves students, teachers, schools, colleges, and educational institutions worldwide through a focused, high-contrast black-and-white web application accessible on desktop (including Windows), tablet, Android, and mobile browsers as a Progressive Web App (PWA).
+SCARVEX EDU AI is an adaptive AI learning platform built by Vignesh under SCARVEX LABS. It serves students, teachers, schools, colleges, and educational institutions worldwide through a high-contrast black-and-white Progressive Web App (PWA) accessible on desktop (including Windows), tablet, Android, and mobile browsers.
 
 - Official Website: https://scarvexeduai.ai.studio/
+- Official Logo: https://scarvexeduai.ai.studio/logo.png
 - Creator: Vignesh (https://www.instagram.com/vigneshfx08/)
 - Brand: SCARVEX LABS (https://www.instagram.com/scarvex.labs/)
 
 ## Main Pages
 
-- [Homepage](https://scarvexeduai.ai.studio/): Main entry to the SCARVEX EDU AI learning platform and Student/Teacher portals.
-- [Features](https://scarvexeduai.ai.studio/features): Overview of AI tutoring, 3D learning lab, study productivity, and classroom tools.
-- [AI Study Assistant](https://scarvexeduai.ai.studio/ai-study-assistant): Multimodal AI tutor, PDF-grounded Q&A, voice tutor, and coding assistant.
-- [AI 3D Learning Lab](https://scarvexeduai.ai.studio/ai-3d-learning-lab): Interactive browser-based 3D science, engineering, and robotics models with 2D blueprint fallback.
-- [Student Tools](https://scarvexeduai.ai.studio/student-tools): Smart notes, spaced-repetition flashcards, quizzes, Pomodoro focus mode, and Study Mode locker.
-- [Teacher Solutions](https://scarvexeduai.ai.studio/teacher-solutions): Dedicated educator portal, live classrooms, lesson notebooks, quizzes, and structured paper review.
-- [Institution Solutions](https://scarvexeduai.ai.studio/institution-solutions): Role-separated portals, privacy-first defaults, and admin oversight for schools and colleges.
-- [About](https://scarvexeduai.ai.studio/about): Mission, creator attribution, and official brand identity.
-- [FAQ](https://scarvexeduai.ai.studio/faq): Answers on features, device support, privacy, and responsible AI usage.
-- [Blog](https://scarvexeduai.ai.studio/blog): Original educational technology and study strategy guides.
-- [Contact](https://scarvexeduai.ai.studio/contact): Official brand and creator contact channels plus in-app grievance support.
-- [Privacy Policy](https://scarvexeduai.ai.studio/privacy-policy): Data minimization, opt-in analytics, minor account safety, and user rights.
-- [Terms of Service](https://scarvexeduai.ai.studio/terms): Acceptable educational use and AI output accuracy disclaimers.
+- [Home](https://scarvexeduai.ai.studio/): SCARVEX EDU AI is an adaptive AI learning platform featuring an AI study assistant, 3D learning lab, PDF tutor, flashcards, quizzes and educator tools.
+- [Features](https://scarvexeduai.ai.studio/features): Explore SCARVEX EDU AI features including the AI study assistant, interactive 3D learning lab, PDF workspace, flashcards, quizzes, and live classrooms.
+- [AI Study Assistant](https://scarvexeduai.ai.studio/ai-study-assistant): Study smarter with the SCARVEX EDU AI study assistant—offering step-by-step explanations, PDF tutoring, voice tutor sessions, and coding guidance.
+- [3D Learning Lab](https://scarvexeduai.ai.studio/ai-3d-learning-lab): Explore interactive 3D learning experiments in science, robotics, and engineering directly in your browser with SCARVEX EDU AI.
+- [Student Tools](https://scarvexeduai.ai.studio/student-tools): Discover SCARVEX EDU AI student tools: flashcards, quizzes, smart notes, Pomodoro focus timer, Study Mode locker, and offline sync.
+- [Teacher Solutions](https://scarvexeduai.ai.studio/teacher-solutions): Empower educators with SCARVEX EDU AI: dedicated teacher portal, live classrooms, lesson notebooks, quiz creation, and structured paper reviews.
+- [Institutions](https://scarvexeduai.ai.studio/institution-solutions): Deploy SCARVEX EDU AI across schools and colleges with role-based student and teacher portals, privacy safeguards, and admin oversight.
+- [About](https://scarvexeduai.ai.studio/about): Meet SCARVEX EDU AI, an educational AI platform built by Vignesh under SCARVEX LABS to make focused, interactive learning accessible worldwide.
+- [FAQ](https://scarvexeduai.ai.studio/faq): Find clear answers about SCARVEX EDU AI, supported devices, student and teacher portals, the 3D learning lab, privacy safeguards, and creator Vignesh.
+- [Blog](https://scarvexeduai.ai.studio/blog): Read practical guides on AI study assistants, interactive 3D science labs, tools for teachers, and responsible AI in education from SCARVEX EDU AI.
+- [Contact](https://scarvexeduai.ai.studio/contact): Connect with SCARVEX EDU AI, SCARVEX LABS, and creator Vignesh via official Instagram profiles or in-app privacy and grievance support.
+- [Privacy Policy](https://scarvexeduai.ai.studio/privacy-policy): Read the SCARVEX EDU AI privacy policy covering essential storage, opt-in analytics, minor account protections, and student data controls.
+- [Terms of Service](https://scarvexeduai.ai.studio/terms): Review the SCARVEX EDU AI Terms of Service covering account responsibilities, acceptable educational use, AI output disclaimers, and platform safety.
 
 ## Platform Features
 
@@ -38,10 +39,10 @@ SCARVEX EDU AI is an adaptive AI learning platform built by Vignesh under SCARVE
 ## Content and Resources
 
 - [What Is SCARVEX EDU AI? Inside the Adaptive AI Learning Platform](https://scarvexeduai.ai.studio/blog/what-is-scarvex-edu-ai): An honest overview of the tools inside SCARVEX EDU AI—from PDF study tutoring and quizzes to live classrooms and browser-based 3D experiments.
-- [How to Use an AI Study Assistant Effectively Without Skipping Real Learning](https://scarvexeduai.ai.studio/blog/ai-study-assistant-guide-for-students): Practical study habits for turning AI tutoring into active recall and real exam retention.
-- [Interactive 3D Learning Experiments: Visualizing Science Beyond Flat Diagrams](https://scarvexeduai.ai.studio/blog/interactive-3d-learning-experiments-science): How browser-based 3D labs help learners inspect science and engineering models across devices.
-- [Responsible AI in Education: Privacy, Accuracy, and Student Safety Principles](https://scarvexeduai.ai.studio/blog/responsible-ai-in-education): Standards for transparent AI limitations, minor safety, and human-in-the-loop grading.
-- [Practical AI Tools for Teachers: Saving Prep Time While Keeping Human Feedback First](https://scarvexeduai.ai.studio/blog/ai-tools-for-teachers-and-classrooms): Educator workflows for lesson notebooks, quizzes, live classrooms, and rubric-guided feedback.
+- [How to Use an AI Study Assistant Effectively Without Skipping Real Learning](https://scarvexeduai.ai.studio/blog/ai-study-assistant-guide-for-students): Turn AI tutoring into active recall with five repeatable habits covering PDF questions, error analysis, spaced repetition, and focused review blocks.
+- [Interactive 3D Learning Experiments: Visualizing Science Beyond Flat Diagrams](https://scarvexeduai.ai.studio/blog/interactive-3d-learning-experiments-science): Why rotating, zooming, and inspecting models helps learners connect abstract textbook formulas to spatial structure—even on mobile browsers.
+- [Responsible AI in Education: Privacy, Accuracy, and Student Safety Principles](https://scarvexeduai.ai.studio/blog/responsible-ai-in-education): Key standards for building trustworthy educational AI: transparent limitations, opt-in analytics, minor safeguards, and human-in-the-loop grading.
+- [Practical AI Tools for Teachers: Saving Prep Time While Keeping Human Feedback First](https://scarvexeduai.ai.studio/blog/ai-tools-for-teachers-and-classrooms): Workflows that reduce repetitive prep work—lesson outlines, practice quizzes, and rubric-guided paper reviews—while leaving final judgment with educators.
 
 ## Important Links
 

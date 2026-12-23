@@ -14,4 +14,13 @@ desktop/build-resources/
 desktop/release/
 *.apk
 *.exe
-
+.scarvex_auth/
+.scarvex_uploads/
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+*.sql
+*.bak
+*.dump

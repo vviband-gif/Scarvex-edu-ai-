@@ -5,61 +5,46 @@ import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
+  const isBuild = command === 'build';
   return {
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
+      ...(isBuild
+        ? [
+            VitePWA({
+              registerType: 'autoUpdate',
+              manifestFilename: 'site.webmanifest',
         includeAssets: [
           'favicon.ico',
+          'favicon.svg',
+          'favicon-16x16.png',
+          'favicon-32x32.png',
+          'favicon-48x48.png',
+          'favicon-96x96.png',
+          'favicon-144x144.png',
           'icon.svg',
           'apple-touch-icon.png',
+          'android-chrome-192x192.png',
+          'android-chrome-512x512.png',
+          'logo.png',
+          'logo.webp',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
           'og-image.jpg',
+          'site.webmanifest',
         ],
-        manifest: {
-          id: '/',
-          name: 'SCARVEX EDU AI',
-          short_name: 'SCARVEX',
-          description:
-            'Monochrome AI-powered learning ecosystem with multi-AI orchestration, creative studio, classroom tools, and offline study sync.',
-          start_url: '/',
-          scope: '/',
-          display: 'standalone',
-          orientation: 'portrait-primary',
-          theme_color: '#08080A',
-          background_color: '#08080A',
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
+        // Use the static /public/site.webmanifest and explicit <link rel="manifest"> in index.html
+        // so dev and production builds emit exactly one manifest tag with zero duplicates.
+        manifest: false,
         workbox: {
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
           skipWaiting: true,
           clientsClaim: true,
           cleanupOutdatedCaches: true,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff,woff2}'],
           globIgnores: ['**/assets/aistudio/**'],
           navigateFallbackDenylist: [
             /^\/api\//,
@@ -67,6 +52,8 @@ export default defineConfig(() => {
             /^\/robots\.txt$/,
             /^\/sitemap\.xml$/,
             /^\/llms\.txt$/,
+            /^\/site\.webmanifest$/,
+            /^\/manifest\.webmanifest$/,
             /^\/google622f7ba27dcfa963\.html$/,
             /^\/BingSiteAuth\.xml$/,
           ],
@@ -91,10 +78,12 @@ export default defineConfig(() => {
             },
           ],
         },
-        devOptions: {
-          enabled: false,
-        },
-      }),
+              devOptions: {
+                enabled: false,
+              },
+            }),
+          ]
+        : []),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -118,6 +107,9 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(__dirname, '.'),
       },
+    },
+    build: {
+      sourcemap: false,
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

@@ -89,8 +89,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { SidebarMasterProgressWidget } from './SidebarMasterProgressWidget';
 import { UserAvatar } from './UserAvatar';
 
-export const SCARVEX_LOGO_URL =
-  '/assets/aistudio/file_00000000ed6082089c5c3ccbf49bbd4f_cd6da171.png';
+export const SCARVEX_LOGO_URL = '/logo.png';
 
 type NavPillar = 'overview' | 'learn' | 'practice' | 'grow' | 'connect';
 
@@ -635,17 +634,17 @@ export function AppShell({
 
   return (
     <div
-      className={`w-full max-w-full h-dvh overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] flex transition-colors duration-200 ${
+      className={`w-full max-w-full h-dvh overflow-hidden bg-transparent text-[var(--text-primary)] flex transition-colors duration-200 ${
         viewport === 'mobile' ? 'flex-col' : 'flex-row'
       }`}
     >
-      {/* DESKTOP SIDEBAR (240px flat --surface, 1px right border, 2px cobalt active indicator) */}
+      {/* DESKTOP SIDEBAR (240px frosted glass rail) */}
       {viewport === 'desktop' && (
         <motion.aside
           initial={false}
           animate={{ width: sidebarCollapsed ? 68 : 240 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className="shrink-0 h-full border-r border-[var(--border)] bg-[var(--surface)] flex flex-col overflow-hidden"
+          className="shrink-0 h-full scarvex-sidebar-glass flex flex-col overflow-hidden"
         >
           <div className="h-[52px] px-3 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0">
             {!sidebarCollapsed && (
@@ -804,12 +803,12 @@ export function AppShell({
 
       {/* TABLET COMPACT NAVIGATION RAIL (768px - 1199px) */}
       {viewport === 'tablet' && (
-        <aside className="w-[76px] shrink-0 h-full border-r border-[var(--border-hairline)] bg-[var(--bg-sidebar)] flex flex-col items-center py-2.5 gap-1.5 overflow-hidden">
+        <aside className="w-[76px] shrink-0 h-full scarvex-sidebar-glass flex flex-col items-center py-2.5 gap-1.5 overflow-hidden">
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
             title="SCARVEX EDU AI"
-            className="w-10 h-10 rounded-xl overflow-hidden border border-[#292929] mb-0.5 shrink-0"
+            className="w-10 h-10 rounded-xl overflow-hidden border border-[var(--glass-border)] shadow-[var(--clay-btn-sec-shadow)] mb-0.5 shrink-0"
           >
             <img
               src={SCARVEX_LOGO_URL}
@@ -950,7 +949,7 @@ export function AppShell({
       <div className="flex-1 min-w-0 h-full min-h-0 flex flex-col overflow-hidden">
         {/* TOP HEADER BAR (52px sticky — Breadcrumb | ⌘K | XP | Light/Dark Toggle) */}
         <header
-          className={`shrink-0 z-30 h-[52px] border-b border-[var(--border)] bg-[var(--surface)] flex items-center justify-between gap-3 ${
+          className={`shrink-0 z-30 h-[52px] scarvex-header-glass flex items-center justify-between gap-3 ${
             viewport === 'mobile' ? 'px-3 pt-safe' : 'px-6'
           }`}
         >
@@ -1153,7 +1152,7 @@ export function AppShell({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.95, y: -6 }}
                     transition={{ duration: 0.14 }}
-                    className="absolute right-0 mt-2 w-80 max-w-[90vw] rounded-[10px] bg-[var(--card)] border border-[var(--border-strong)] p-3 space-y-2.5 z-50 origin-top-right"
+                    className="absolute right-0 mt-2 w-80 max-w-[90vw] scarvex-clay-glass p-3 space-y-2.5 z-50 origin-top-right"
                   >
                     <div className="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border)]">
                       <span className="text-xs font-semibold text-[var(--text)] inline-flex items-center gap-1.5">
@@ -1349,7 +1348,7 @@ export function AppShell({
         {/* Active View Content with Reliable Full-Height Scrolling & Subtle Ambient Canvas */}
         <main
           ref={mainScrollRef}
-          className={`relative flex-1 min-w-0 min-h-0 bg-[#000000] ${
+          className={`relative flex-1 min-w-0 min-h-0 bg-transparent ${
             viewport === 'mobile'
               ? isMobileLockedView
                 ? 'overflow-hidden px-3 pt-2.5 pb-2 flex flex-col'
@@ -1382,13 +1381,13 @@ export function AppShell({
           </AnimatePresence>
         </main>
 
-        {/* MOBILE FLOATING OBSIDIAN GLASS DOCK (<768px) — Home | Quiz | [AI TUTOR] | More | Profile */}
+        {/* MOBILE FLOATING CLAY-GLASS DOCK (<768px) — Home | Quiz | [AI TUTOR] | More | Profile */}
         {viewport === 'mobile' && (
           <nav
             aria-label="Mobile Navigation"
-            className="shrink-0 z-40 px-2.5 pt-1 pb-2 pb-safe bg-[#000000] overflow-visible"
+            className="shrink-0 z-40 px-2.5 pt-1 pb-2 pb-safe bg-transparent overflow-visible"
           >
-            <div className="scarvex-dock-glass border border-[#292929] rounded-2xl grid grid-cols-5 items-center h-[64px] px-1.5 relative overflow-visible">
+            <div className="scarvex-dock-glass rounded-[22px] grid grid-cols-5 items-center h-[64px] px-1.5 relative overflow-visible">
               {/* 1. Home */}
               <button
                 type="button"
@@ -1399,15 +1398,15 @@ export function AppShell({
                 aria-current={activeSection === 'dashboard' && !drawerOpen ? 'page' : undefined}
                 className={`relative flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-all active:scale-95 touch-manipulation ${
                   activeSection === 'dashboard' && !drawerOpen
-                    ? 'text-[#FFFFFF]'
-                    : 'text-[#A1A1AA] active:text-[#FFFFFF]'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] active:text-[var(--text)]'
                 }`}
               >
                 {activeSection === 'dashboard' && !drawerOpen && (
                   <motion.span
                     layoutId="mobile-dock-indicator"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-x-1 inset-y-1.5 rounded-xl bg-[#222222] border border-[#292929]"
+                    className="absolute inset-x-1 inset-y-1.5 rounded-2xl scarvex-pill-active"
                   />
                 )}
                 <Home className="w-[19px] h-[19px] relative z-10" />
@@ -1426,15 +1425,15 @@ export function AppShell({
                 aria-current={activeSection === 'quizzes' && !drawerOpen ? 'page' : undefined}
                 className={`relative flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-all active:scale-95 touch-manipulation ${
                   activeSection === 'quizzes' && !drawerOpen
-                    ? 'text-[#FFFFFF]'
-                    : 'text-[#A1A1AA] active:text-[#FFFFFF]'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] active:text-[var(--text)]'
                 }`}
               >
                 {activeSection === 'quizzes' && !drawerOpen && (
                   <motion.span
                     layoutId="mobile-dock-indicator"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-x-1 inset-y-1.5 rounded-xl bg-[#222222] border border-[#292929]"
+                    className="absolute inset-x-1 inset-y-1.5 rounded-2xl scarvex-pill-active"
                   />
                 )}
                 <ClipboardCheck className="w-[19px] h-[19px] relative z-10" />
@@ -1443,7 +1442,7 @@ export function AppShell({
                 </span>
               </button>
 
-              {/* 3. AI TUTOR — Highlighted Raised Monochrome Centerpiece */}
+              {/* 3. AI TUTOR — Raised Electric-Blue Clay Orb Centerpiece */}
               <button
                 type="button"
                 aria-label="Open AI Tutor"
@@ -1459,12 +1458,12 @@ export function AppShell({
                     aria-hidden="true"
                     className={`pointer-events-none absolute rounded-full transition-all ${
                       activeSection === 'assistant' && !drawerOpen
-                        ? '-inset-[4px] border-2 border-[#FFFFFF] opacity-100'
-                        : '-inset-[3px] scarvex-orb-ring opacity-90'
+                        ? '-inset-[4px] border-2 border-[var(--accent)] opacity-90'
+                        : '-inset-[3px] scarvex-orb-ring opacity-70'
                     }`}
                   />
                   <span
-                    className={`relative w-[50px] h-[50px] rounded-full flex items-center justify-center border-[2.5px] border-[#000000] bg-[#FFFFFF] text-[#000000] transition-transform ${
+                    className={`relative w-[50px] h-[50px] rounded-full flex items-center justify-center border-2 border-white/40 bg-[var(--accent)] text-white shadow-[var(--clay-btn-shadow)] transition-transform ${
                       activeSection === 'assistant' && !drawerOpen ? 'scale-105' : ''
                     }`}
                   >
@@ -1474,8 +1473,8 @@ export function AppShell({
                 <span
                   className={`text-[10px] font-semibold tracking-tight leading-none whitespace-nowrap ${
                     activeSection === 'assistant' && !drawerOpen
-                      ? 'text-[#FFFFFF]'
-                      : 'text-[#E4E4E7]'
+                      ? 'text-[var(--accent)]'
+                      : 'text-[var(--text)]'
                   }`}
                 >
                   AI Tutor
@@ -1489,25 +1488,25 @@ export function AppShell({
                 aria-expanded={drawerOpen}
                 className={`relative flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-all active:scale-95 touch-manipulation ${
                   isMoreSectionActive
-                    ? 'text-[#FFFFFF]'
-                    : 'text-[#A1A1AA] active:text-[#FFFFFF]'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] active:text-[var(--text)]'
                 }`}
               >
                 {isMoreSectionActive && (
                   <motion.span
                     layoutId="mobile-dock-indicator"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-x-1 inset-y-1.5 rounded-xl bg-[#222222] border border-[#292929]"
+                    className="absolute inset-x-1 inset-y-1.5 rounded-2xl scarvex-pill-active"
                   />
                 )}
                 <span className="relative z-10">
                   <LayoutGrid
                     className={`w-[19px] h-[19px] transition-transform duration-200 ${
-                      drawerOpen ? 'rotate-45 text-[#FFFFFF]' : ''
+                      drawerOpen ? 'rotate-45 text-[var(--accent)]' : ''
                     }`}
                   />
                   {totalDueFlashcards > 0 && !drawerOpen && (
-                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[#FFFFFF] text-[#000000] font-mono text-[8px] font-bold flex items-center justify-center tabular-nums leading-none">
+                    <span className="absolute -top-1.5 -right-2 min-w-[14px] h-[14px] px-0.5 rounded-full bg-[var(--accent)] text-white font-mono text-[8px] font-bold flex items-center justify-center tabular-nums leading-none">
                       {totalDueFlashcards > 99 ? '99' : totalDueFlashcards}
                     </span>
                   )}
@@ -1527,15 +1526,15 @@ export function AppShell({
                 aria-current={activeSection === 'settings' && !drawerOpen ? 'page' : undefined}
                 className={`relative flex flex-col items-center justify-center gap-1 min-h-[48px] rounded-xl transition-all active:scale-95 touch-manipulation ${
                   activeSection === 'settings' && !drawerOpen
-                    ? 'text-[#FFFFFF]'
-                    : 'text-[#A1A1AA] active:text-[#FFFFFF]'
+                    ? 'text-[var(--accent)]'
+                    : 'text-[var(--text-muted)] active:text-[var(--text)]'
                 }`}
               >
                 {activeSection === 'settings' && !drawerOpen && (
                   <motion.span
                     layoutId="mobile-dock-indicator"
                     transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-x-1 inset-y-1.5 rounded-xl bg-[#222222] border border-[#292929]"
+                    className="absolute inset-x-1 inset-y-1.5 rounded-2xl scarvex-pill-active"
                   />
                 )}
                 {avatarUrl ? (
@@ -1547,8 +1546,8 @@ export function AppShell({
                       shape="circle"
                       className={
                         activeSection === 'settings' && !drawerOpen
-                          ? 'border-[#FFFFFF] ring-1 ring-[#FFFFFF]'
-                          : 'border-[#52525B]'
+                          ? 'border-[var(--accent)] ring-1 ring-[var(--accent)]'
+                          : 'border-[var(--border-strong)]'
                       }
                     />
                   </span>

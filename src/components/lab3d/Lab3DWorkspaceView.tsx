@@ -773,6 +773,24 @@ export function Lab3DWorkspaceView({
             </div>
           )}
 
+          {/* Virtual Lab Simulation & Safety Notice */}
+          <div className="rounded-xl bg-[var(--surface)] border border-[var(--border)] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+            <span>
+              <strong className="text-[var(--text)]">Virtual Simulation Notice:</strong>{' '}
+              Simulated 3D laboratory for educational learning — not a physical experiment.
+              {activeExperiment.subject === 'chemistry' &&
+                ' In a real chemistry lab, always wear safety goggles, gloves, and follow fume-hood rules.'}
+              {(activeExperiment.subject === 'electronics' ||
+                activeExperiment.subject === 'robotics') &&
+                ' Low-voltage simulation only. Never test mains AC wiring without a qualified supervisor.'}
+              {activeExperiment.subject === 'biology' &&
+                ' Virtual specimen view only — observe biosafety hygiene in real laboratories.'}
+            </span>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--accent)]">
+              {activeExperiment.difficulty} · Safe Sandbox
+            </span>
+          </div>
+
           {/* Active Lab Top Action Strip */}
           <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] px-4 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">

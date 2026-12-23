@@ -16,12 +16,13 @@ interface Lab3DAiAssistantPanelProps {
 }
 
 const QUICK_ACTIONS: Array<{ id: string; label: string }> = [
-  { id: 'explain', label: 'Explain Principle' },
-  { id: 'steps', label: 'Step-by-Step Guide' },
-  { id: 'formulas', label: 'Show Formulas' },
+  { id: 'explain', label: 'Simple Explanation' },
+  { id: 'guide', label: 'Step-by-Step Guide' },
+  { id: 'formula', label: 'Show Formulas' },
   { id: 'hypothesis', label: 'Build Hypothesis' },
   { id: 'interpret', label: 'Interpret Results' },
-  { id: 'mistakes', label: 'Common Mistakes' },
+  { id: 'mistakes', label: 'Check Mistakes' },
+  { id: 'quiz', label: 'Post-Lab Quiz' },
   { id: 'viva', label: 'Viva Questions' },
 ];
 

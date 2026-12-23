@@ -2294,10 +2294,10 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Today's Learning Overview — Flat 4-Metric Hairline Strip */}
+      {/* Today's Learning Overview — Clay-Glass 4-Metric Strip */}
       <section
         aria-label="Today's Learning Overview"
-        className="rounded-[10px] bg-[var(--card)] border border-[var(--border)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border)] overflow-hidden"
+        className="scarvex-clay-glass grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border)] overflow-hidden"
       >
         <div className="p-5 flex flex-col justify-between gap-3">
           <div className="flex items-center justify-between gap-2">
@@ -2554,10 +2554,10 @@ export function DashboardView({
 
       {/* Teacher Portal Educator Command Strip (Desktop & Tablet) */}
       {accountRole === 'teacher' && (
-        <section className="p-5 rounded-[10px] bg-[var(--card)] border border-[var(--border-strong)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <section className="p-5 scarvex-clay-glass flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <div className="w-10 h-10 rounded-[6px] bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center shrink-0">
-              <School className="w-4 h-4" strokeWidth={1.5} />
+            <div className="w-11 h-11 rounded-[14px] bg-[var(--accent-subtle)] border border-[var(--accent-border)] shadow-[var(--clay-pill-active-shadow)] text-[var(--accent)] flex items-center justify-center shrink-0">
+              <School className="w-4 h-4" strokeWidth={1.6} />
             </div>
             <div className="min-w-0">
               <p className="studio-eyebrow">Educator Workspace</p>
@@ -2589,25 +2589,25 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('quizzes')}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#111111] hover:bg-[#222222] border border-[#292929] hover:border-[#52525B] text-xs font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="studio-btn-secondary min-h-[36px] px-3.5 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <BookOpen className="w-3.5 h-3.5" />
+              <BookOpen className="w-3.5 h-3.5 text-[var(--accent)]" />
               Quiz Builder
             </button>
             <button
               type="button"
               onClick={() => onNavigate('notebooks')}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#111111] hover:bg-[#222222] border border-[#292929] hover:border-[#52525B] text-xs font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="studio-btn-secondary min-h-[36px] px-3.5 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <BookMarked className="w-3.5 h-3.5" />
+              <BookMarked className="w-3.5 h-3.5 text-[var(--accent)]" />
               AI Lesson Notebooks
             </button>
             <button
               type="button"
               onClick={() => (onOpenLab3D ? onOpenLab3D() : onNavigate('lab3d'))}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#111111] hover:bg-[#222222] border border-[#292929] hover:border-[#52525B] text-xs font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+              className="studio-btn-secondary min-h-[36px] px-3.5 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <Atom className="w-3.5 h-3.5" />
+              <Atom className="w-3.5 h-3.5 text-[var(--accent)]" />
               3D Lab Demos
             </button>
           </div>
@@ -2615,27 +2615,27 @@ export function DashboardView({
       )}
 
       {/* SCARVEX Advanced Intelligence Strip */}
-      <section className="p-4 sm:p-5 rounded-2xl bg-[#181818] border border-[#292929] space-y-3.5">
+      <section className="p-4 sm:p-5 scarvex-clay-glass space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#A1A1AA]">
+            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-dim)]">
               SCARVEX Intelligence Suite
             </p>
-            <h3 className="font-display text-sm sm:text-base font-semibold text-[#FFFFFF]">
+            <h3 className="font-display text-sm sm:text-base font-semibold text-[var(--text)]">
               Central AI Brain, Study Lab, Productivity &amp; Classroom Collaboration
             </h3>
           </div>
           <button
             type="button"
             onClick={() => onNavigate('ai_brain')}
-            className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl bg-[#FFFFFF] px-3.5 py-2 text-xs font-semibold text-[#000000] hover:bg-[#E4E4E7] active:scale-[0.97] transition-all"
+            className="self-start sm:self-auto studio-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
           >
             Open AI Brain
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             {
               title: 'AI Brain & Agents',
@@ -2668,14 +2668,16 @@ export function DashboardView({
                 key={tile.title}
                 type="button"
                 onClick={() => onNavigate(tile.target)}
-                className="group rounded-xl border border-[#292929] bg-[#111111] hover:border-[#52525B] hover:bg-[#222222] active:scale-[0.985] p-3.5 text-left transition-all"
+                className="group scarvex-clay scarvex-card-interactive p-4 text-left"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <Icon className="w-4 h-4 text-[#FFFFFF]" />
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#A1A1AA] group-hover:text-[#FFFFFF] transition-colors" />
+                  <span className="w-8 h-8 rounded-[10px] bg-[var(--accent-subtle)] border border-[var(--accent-border)] text-[var(--accent)] flex items-center justify-center">
+                    <Icon className="w-4 h-4" />
+                  </span>
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[var(--text-dim)] group-hover:text-[var(--accent)] transition-colors" />
                 </div>
-                <div className="mt-2.5 text-xs font-semibold text-[#FFFFFF]">{tile.title}</div>
-                <div className="mt-0.5 text-[11px] text-[#A1A1AA]">{tile.meta}</div>
+                <div className="mt-3 text-xs font-semibold text-[var(--text)]">{tile.title}</div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-muted)]">{tile.meta}</div>
               </button>
             );
           })}

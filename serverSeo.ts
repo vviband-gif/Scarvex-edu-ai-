@@ -28,11 +28,30 @@ function serializeJsonLdSafe(data: unknown): string {
 
 export function generateRobotsTxt(): string {
   const allowPaths = PUBLIC_SEO_PAGE_LIST.filter((p) => !p.noindex).map((p) => `Allow: ${p.path}`);
+  const brandAssets = [
+    '/favicon.ico',
+    '/favicon.svg',
+    '/favicon-16x16.png',
+    '/favicon-32x32.png',
+    '/favicon-48x48.png',
+    '/favicon-96x96.png',
+    '/favicon-144x144.png',
+    '/apple-touch-icon.png',
+    '/android-chrome-192x192.png',
+    '/android-chrome-512x512.png',
+    '/logo.png',
+    '/logo.webp',
+    '/og-image.jpg',
+    '/pwa-192x192.png',
+    '/pwa-512x512.png',
+    '/site.webmanifest',
+  ].map((p) => `Allow: ${p}`);
   return [
     'User-agent: *',
     ...allowPaths,
     'Allow: /blog/',
     'Allow: /llms.txt',
+    ...brandAssets,
     'Disallow: /api/',
     'Disallow: /admin',
     'Disallow: /dashboard',
@@ -65,6 +84,7 @@ export function generateLlmsTxt(): string {
     `${SEO_SITE.brandName} is an adaptive AI learning platform built by ${SEO_SITE.creatorName} under ${SEO_SITE.parentBrand}. It serves students, teachers, schools, colleges, and educational institutions worldwide through a high-contrast black-and-white Progressive Web App (PWA) accessible on desktop (including Windows), tablet, Android, and mobile browsers.`,
     '',
     `- Official Website: ${SEO_SITE.canonicalOrigin}/`,
+    `- Official Logo: ${SEO_SITE.canonicalOrigin}${SEO_SITE.logoPath}`,
     `- Creator: ${SEO_SITE.creatorName} (https://www.instagram.com/vigneshfx08/)`,
     `- Brand: ${SEO_SITE.parentBrand} (https://www.instagram.com/scarvex.labs/)`,
     '',
@@ -257,12 +277,12 @@ export function injectSeoIntoHtml(
     `<meta property="og:image:type" content="image/jpeg" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="SCARVEX EDU AI Logo" />`,
+    `<meta property="og:image:alt" content="SCARVEX EDU AI official logo" />`,
     `<meta name="twitter:card" content="${escapeHtmlStrict(SEO_SITE.twitterCard)}" />`,
     `<meta name="twitter:title" content="${escapeHtmlStrict(meta.title)}" />`,
     `<meta name="twitter:description" content="${escapeHtmlStrict(meta.description)}" />`,
     `<meta name="twitter:image" content="${escapeHtmlStrict(meta.ogImage)}" />`,
-    `<meta name="twitter:image:alt" content="SCARVEX EDU AI Logo" />`,
+    `<meta name="twitter:image:alt" content="SCARVEX EDU AI official logo" />`,
     `<script id="scarvex-jsonld" type="application/ld+json">${jsonLd}</script>`,
   ];
 
@@ -485,7 +505,7 @@ export function runServerSeoAudit(projectRoot: string): SeoAuditReport {
     status: invalidJsonLdCount === 0 ? 'PASS' : 'ERROR',
     detail:
       invalidJsonLdCount === 0
-        ? `Valid @graph JSON-LD generated for all ${allPublicRoutes.length} pages (Organization, Person, WebSite, SoftwareApplication, WebPage, BreadcrumbList, BlogPosting, EducationalOrganization, FAQPage).`
+        ? `Valid @graph JSON-LD generated for all ${allPublicRoutes.length} pages (Organization, Person, WebSite, SoftwareApplication, WebPage, BreadcrumbList, BlogPosting, FAQPage).`
         : `${invalidJsonLdCount} route(s) produced invalid JSON-LD.`,
   });
 
@@ -506,7 +526,24 @@ export function runServerSeoAudit(projectRoot: string): SeoAuditReport {
   const robotsPath = path.join(publicDir, 'robots.txt');
   const sitemapPath = path.join(publicDir, 'sitemap.xml');
   const ogImgPath = path.join(publicDir, 'og-image.jpg');
-  const logoPath = path.join(publicDir, 'pwa-512x512.png');
+  const brandFiles = [
+    'favicon.ico',
+    'favicon.svg',
+    'favicon-16x16.png',
+    'favicon-32x32.png',
+    'favicon-48x48.png',
+    'favicon-96x96.png',
+    'favicon-144x144.png',
+    'apple-touch-icon.png',
+    'android-chrome-192x192.png',
+    'android-chrome-512x512.png',
+    'logo.png',
+    'logo.webp',
+    'pwa-192x192.png',
+    'pwa-512x512.png',
+    'site.webmanifest',
+  ];
+  const missingBrandFiles = brandFiles.filter((f) => !fs.existsSync(path.join(publicDir, f)));
 
   const verificationOk =
     fs.existsSync(verificationPath) &&
@@ -529,7 +566,7 @@ export function runServerSeoAudit(projectRoot: string): SeoAuditReport {
     label: 'robots.txt Configuration',
     status: fs.existsSync(robotsPath) ? 'PASS' : 'ERROR',
     detail: fs.existsSync(robotsPath)
-      ? 'robots.txt allows public pages, protects private/admin/API/verify routes, and declares sitemap.xml.'
+      ? 'robots.txt allows public pages and brand assets, protects private/admin/API/verify routes, and declares sitemap.xml.'
       : 'robots.txt missing from public directory.',
   });
 
@@ -546,12 +583,12 @@ export function runServerSeoAudit(projectRoot: string): SeoAuditReport {
   checks.push({
     id: 'og-assets',
     category: 'Images & Social',
-    label: 'Social Share & Logo Assets',
-    status: fs.existsSync(ogImgPath) && fs.existsSync(logoPath) ? 'PASS' : 'ERROR',
+    label: 'Official Brand Logo, Favicon & Social Assets',
+    status: fs.existsSync(ogImgPath) && missingBrandFiles.length === 0 ? 'PASS' : 'ERROR',
     detail:
-      fs.existsSync(ogImgPath) && fs.existsSync(logoPath)
-        ? 'og-image.jpg (1200×630) and pwa-512x512.png exist for social cards and schema logo.'
-        : 'One or more required social/logo images are missing from public/.',
+      fs.existsSync(ogImgPath) && missingBrandFiles.length === 0
+        ? 'All official brand identity assets exist in public/ (favicon.ico, favicon.svg, favicon-16x16.png, favicon-32x32.png, favicon-48x48.png, apple-touch-icon.png, logo.png, logo.webp, og-image.jpg).'
+        : `Missing asset(s) in public/: ${[...(!fs.existsSync(ogImgPath) ? ['og-image.jpg'] : []), ...missingBrandFiles].join(', ')}.`,
   });
 
   checks.push({

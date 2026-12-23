@@ -59,17 +59,17 @@ export function AuthGeometricBackdrop({ className = '' }: { className?: string }
     >
       {/* Faint architectural grid lines */}
       <div
-        className="absolute inset-0 opacity-[0.035]"
+        className="absolute inset-0 opacity-[0.045]"
         style={{
           backgroundImage:
-            'linear-gradient(to right, #FFFFFF 1px, transparent 1px), linear-gradient(to bottom, #FFFFFF 1px, transparent 1px)',
+            'linear-gradient(to right, var(--text) 1px, transparent 1px), linear-gradient(to bottom, var(--text) 1px, transparent 1px)',
           backgroundSize: '56px 56px',
         }}
       />
 
       {/* Concentric hairline orbit rings centered softly behind card */}
-      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[560px] sm:w-[760px] sm:h-[760px] rounded-full border border-[#292929]/55" />
-      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] sm:w-[500px] sm:h-[500px] rounded-full border border-[#292929]/40" />
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[560px] sm:w-[760px] sm:h-[760px] rounded-full border border-[var(--accent-border)]/45" />
+      <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[380px] h-[380px] sm:w-[500px] sm:h-[500px] rounded-full border border-[var(--border-strong)]/40" />
 
       {/* Floating vector geometric particles (disabled under reduced-motion) */}
       {!prefersReducedMotion &&
@@ -93,19 +93,19 @@ export function AuthGeometricBackdrop({ className = '' }: { className?: string }
             }
           >
             {p.shape === 'circle' && (
-              <div className="w-full h-full rounded-full bg-[#FFFFFF]" />
+              <div className="w-full h-full rounded-full bg-[var(--accent)]" />
             )}
             {p.shape === 'ring' && (
-              <div className="w-full h-full rounded-full border border-[#FFFFFF]" />
+              <div className="w-full h-full rounded-full border border-[var(--accent)]" />
             )}
             {p.shape === 'square' && (
-              <div className="w-full h-full rounded-sm border border-[#FFFFFF]" />
+              <div className="w-full h-full rounded-md border border-[var(--text)]" />
             )}
             {p.shape === 'diamond' && (
-              <div className="w-full h-full border border-[#FFFFFF] rotate-45" />
+              <div className="w-full h-full rounded-sm border border-[var(--accent)] rotate-45" />
             )}
             {p.shape === 'cross' && (
-              <svg viewBox="0 0 16 16" className="w-full h-full text-[#FFFFFF]">
+              <svg viewBox="0 0 16 16" className="w-full h-full text-[var(--accent)]">
                 <path
                   d="M8 2V14M2 8H14"
                   stroke="currentColor"

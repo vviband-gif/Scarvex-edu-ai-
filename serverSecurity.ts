@@ -128,9 +128,18 @@ export function createCorsMiddleware() {
  * PDF.js workers, Firebase Auth/Firestore, and PWA service workers.
  */
 export function createSecurityHeadersMiddleware() {
+  const isProd = process.env.NODE_ENV === 'production';
+  const enforceDenyFrame = String(process.env.ENFORCE_DENY_FRAME || '').toLowerCase() === 'true';
+  const scriptSrc = isProd
+    ? "script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://accounts.google.com"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://accounts.google.com";
+  const frameAncestors = enforceDenyFrame
+    ? "frame-ancestors 'none'"
+    : "frame-ancestors 'self' https://aistudio.google.com https://*.google.com";
+
   const csp = [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://accounts.google.com",
+    scriptSrc,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
@@ -138,6 +147,7 @@ export function createSecurityHeadersMiddleware() {
     "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://accounts.google.com https://api.openai.com https://openrouter.ai",
     "worker-src 'self' blob:",
     "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com",
+    frameAncestors,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -145,6 +155,9 @@ export function createSecurityHeadersMiddleware() {
 
   return (req: Request, res: Response, next: NextFunction): void => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (enforceDenyFrame) {
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-DNS-Prefetch-Control', 'off');
     res.setHeader(

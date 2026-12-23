@@ -17,8 +17,8 @@ export const BRAND_CONFIG = {
   productName: 'SCARVEX EDU AI',
   brandName: 'SCARVEX LABS',
   founderName: 'Vignesh',
-  tagline: 'Intelligent Obsidian Study Workspace',
-  logoUrl: '/assets/aistudio/file_00000000ed6082089c5c3ccbf49bbd4f_cd6da171.png',
+  tagline: 'LEARN • PRACTICE • GROW',
+  logoUrl: '/logo.png',
 } as const;
 
 export const BRAND_LOGO_URL = BRAND_CONFIG.logoUrl;

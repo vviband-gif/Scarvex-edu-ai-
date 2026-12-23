@@ -96,6 +96,8 @@ if (!fs.existsSync(path.join(ROOT, 'node_modules', '@capacitor', 'android'))) {
   runNpm([
     'install',
     '--no-save',
+    '--no-audit',
+    '--no-fund',
     '--legacy-peer-deps',
     '@capacitor/core@6',
     '@capacitor/android@6',
@@ -145,9 +147,22 @@ if (fs.existsSync(splashSrc)) {
 console.log('Syncing web assets into Android project...');
 runCap(['sync', 'android']);
 
-// 7. Validate Gradle wrapper & Android application configuration
+// 7. Ensure local.properties points to ANDROID_SDK_ROOT / ANDROID_HOME when available
+const sdkDir = (process.env.ANDROID_SDK_ROOT || process.env.ANDROID_HOME || '').trim();
+const localPropsPath = path.join(ANDROID_DIR, 'local.properties');
+if (sdkDir && fs.existsSync(sdkDir) && !fs.existsSync(localPropsPath)) {
+  const escapedSdkDir = sdkDir.replace(/\\/g, '\\\\').replace(/:/g, '\\:');
+  fs.writeFileSync(localPropsPath, `sdk.dir=${escapedSdkDir}\n`, 'utf8');
+  console.log(`Wrote android/local.properties (sdk.dir=${sdkDir})`);
+}
+
+// 8. Validate Gradle wrapper & Android application configuration
 const gradlewPath = path.join(ANDROID_DIR, 'gradlew');
 if (!isWindows && fs.existsSync(gradlewPath)) {
+  const gradlewContent = fs.readFileSync(gradlewPath, 'utf8');
+  if (gradlewContent.includes('\r\n')) {
+    fs.writeFileSync(gradlewPath, gradlewContent.replace(/\r\n/g, '\n'), 'utf8');
+  }
   fs.chmodSync(gradlewPath, 0o755);
 }
 
@@ -157,6 +172,8 @@ const requiredFiles = [
   path.join('gradle', 'wrapper', 'gradle-wrapper.properties'),
   path.join('gradle', 'wrapper', 'gradle-wrapper.jar'),
   path.join('app', 'src', 'main', 'AndroidManifest.xml'),
+  path.join('app', 'src', 'main', 'res', 'xml', 'data_extraction_rules.xml'),
+  path.join('app', 'src', 'main', 'res', 'xml', 'network_security_config.xml'),
   path.join('app', 'src', 'main', 'java', 'com', 'scarvexlabs', 'eduai', 'MainActivity.java'),
   path.join('app', 'src', 'main', 'assets', 'public', 'index.html'),
 ];

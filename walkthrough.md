@@ -1,8 +1,8 @@
 # Security Summary
 
-**Reviewed Files:** `server.ts`, `serverSecurity.ts`, `serverMusic.ts`, `serverNotebooks.ts`, `serverNotebooksAdvanced.ts`, `serverNextGen.ts`, `serverV21.ts`, `serverV22.ts`, `serverV30.ts`, `serverV40.ts`, `serverV50.ts`, `serverConnect.ts`, `serverAdmin.ts`, `serverCertificates.ts`, `firestore.rules`, `src/lib/safeUrl.ts`, `src/components/UserAvatar.tsx`, `src/components/notebooks/NotebookNotesAndResearchPanel.tsx`, `src/components/connect/ConnectPeopleView.tsx`, `src/components/connect/ConnectMessagingView.tsx`, `src/components/connect/ConnectProfileView.tsx`, `src/components/connect/ConnectLiveClassroomView.tsx`, `src/components/lab3d/Lab3DPracticalNotebookView.tsx`, `package.json`
+**Reviewed Files:** `server.ts`, `serverSecurity.ts`, `serverMusic.ts`, `serverNotebooks.ts`, `serverNotebooksAdvanced.ts`, `serverNextGen.ts`, `serverV21.ts`, `serverV22.ts`, `serverV30.ts`, `serverV40.ts`, `serverV50.ts`, `serverConnect.ts`, `serverAdmin.ts`, `serverCertificates.ts`, `firestore.rules`, `vite.config.ts`, `.gitignore`, `electron/main.cjs`, `electron/preload.cjs`, `.github/workflows/build-native.yml`, `src/components/CodingAssistantView.tsx`, `src/lib/safeUrl.ts`, `src/components/UserAvatar.tsx`, `src/components/notebooks/NotebookNotesAndResearchPanel.tsx`, `src/components/connect/ConnectPeopleView.tsx`, `src/components/connect/ConnectMessagingView.tsx`, `src/components/connect/ConnectProfileView.tsx`, `src/components/connect/ConnectLiveClassroomView.tsx`, `src/components/lab3d/Lab3DPracticalNotebookView.tsx`, `package.json`
 
-**Issues Resolved:** All identified high, medium, and low security issues across backend APIs, WebSocket hubs, Firestore security rules, and frontend rendering sinks have been fixed and verified. Remaining third-party advisories are transitive build/lint/SDK dependencies (`@grpc/grpc-js@1.9.16`, `glob@11.1.0`, `minimatch`) not executed in client bundles or Express runtime paths.
+**Issues Resolved:** All code-level security gaps identified during the 19-point audit across Express middleware, API endpoints, upload handling, sandboxed iframes, Electron IPC, build configs, and exported extension code have been fixed and verified. Remaining third-party advisories are 5 transitive dependency findings (`@grpc/grpc-js@1.9.16`, `glob@11.1.0`, `minimatch`) documented for future upstream/override updates.
 
 ### Issues Resolved
 
@@ -12,21 +12,28 @@
 | Server-side URL fetch in notebook source ingestion checked hostnames without DNS resolution (DNS rebinding SSRF risk) | High | `serverNotebooks.ts`, `serverSecurity.ts` | Replaced hostname-only check with `assertSafePublicUrl(url, { resolveDns: true })` to verify resolved IP addresses against loopback, link-local, metadata, and RFC1918 ranges before fetching. |
 | Unauthenticated WebSocket clients could receive live room messages, notes, tasks, and peer state or spoof staff display names and host claims | High | `serverConnect.ts`, `serverV50.ts`, `serverSecurity.ts` | Enforced authentication gating on `/ws/v50-connect` (`room:init` redacts workspace payloads until `auth:ok`; presence broadcasts filter to authenticated clients), verified cold-boot room host/co-host status against Firestore on `/ws/connect`, isolated waiting-room state, and applied `sanitizeWsDisplayName` and `sanitizeWsAvatarUrl`. |
 | Unrestricted access to meeting attendance reports, server runtime metrics, and privileged admin/teacher endpoints | High | `serverConnect.ts`, `serverV22.ts`, `serverV30.ts`, `serverV40.ts`, `serverV50.ts` | Gated `GET /api/connect/meetings/:meetingId/report` to host, co-host, verified participant, or admin; redacted server memory, uptime, usage buckets, and execution summaries for non-admins on `/api/v22/ops/*`, `/api/v30/sys/performance`, and `/api/v40/history`; gated `POST /api/v30/sys/health-assistant` to admins and `POST /api/v50/connect/calendar` to verified teachers/admins. |
-| Unbounded `/api/v21/*` AI endpoints lacked rate throttling | Medium | `serverV21.ts` | Added per-IP sliding-window rate limiting (`checkV21RateLimit`, 35 requests/minute) on `/api/v21/*` `POST` routes. |
+| Unbounded `/api/v21/*` AI endpoints and unthrottled `/api/*` `GET` routes | Medium | `serverV21.ts`, `server.ts` | Added per-IP sliding-window rate limiting on `/api/v21/*` `POST` routes (35/min) and extended the global `/api` limiter to throttle `GET` requests (180/min per IP, excluding `/api/health`) alongside AI mutations (60/min) and other mutations (100/min). |
 | Untrusted agent prompts and source text injected directly into system instructions | Medium | `serverNextGen.ts`, `serverV50.ts` | Wrapped user-supplied agent personas, custom prompts, and document excerpts using `wrapUntrustedBlock(...)` delimiter isolation to prevent instruction breakout. |
 | Permissive Firestore rules allowed spoofed asset/avatar URLs, self-issued certificate claims, unverified class schedule entries, cross-community teacher moderation, blocked-user notification spam, and unbounded counter manipulation | High | `firestore.rules` | Enforced URL/data-URI validators (`isValidSafeAssetUrl`, `isValidSafeAvatarUrl`, `isValidSafeScreenshotDataUrl`), required 19-badge completion and 64-hex HMAC signature on certificates with immutable revocation-only updates, gated `class_schedules` creation and `meeting_participants` reads, enforced block-list checks on `notifications`, scoped community moderation to community owners/admins, bounded counter deltas (`[-1, 0, 1]`), and enforced `lastMessageSenderId == request.auth.uid`. |
 | Unvalidated external links, avatar/cover URLs, and CSS `url(...)` values rendered directly in client DOM | Medium | `src/lib/safeUrl.ts`, `src/components/UserAvatar.tsx`, `src/components/notebooks/NotebookNotesAndResearchPanel.tsx`, `src/components/connect/ConnectPeopleView.tsx`, `src/components/connect/ConnectMessagingView.tsx`, `src/components/connect/ConnectProfileView.tsx`, `src/components/connect/ConnectLiveClassroomView.tsx`, `src/components/lab3d/Lab3DPracticalNotebookView.tsx` | Added `safeUrl.ts` sanitizers restricting `href`, `src`, and CSS `backgroundImage` sinks to `https://`, `http://`, `/api/connect/uploads/...`, `preset:...`, and validated raster image data URIs while rejecting `javascript:`, `data:text/html`, and CSS `url()` breakouts. |
+| Missing global Express error handler and raw error text returned in certificate endpoints | Medium | `server.ts`, `serverCertificates.ts` | Added a 4-argument Express error handler returning sanitized JSON for malformed JSON (`400`), oversized payloads (`413`), and unexpected failures (`500`), and wrapped certificate error responses with `sanitizeErrorForClient` so stack traces and internal paths are never exposed. |
+| Oversized base64 payloads decoded into memory before size check | Medium | `serverConnect.ts`, `electron/main.cjs` | Added pre-decode base64 whitespace normalization, strict length cap checks, and character validation regex before allocating `Buffer.from(...)` in `/api/connect/uploads` and the desktop `scarvex:save-file` IPC handler. |
+| Unsalted SHA-256 PIN hash in exported Website Locker browser extension | Medium | `serverNextGen.ts` | Upgraded PIN hashing to salted PBKDF2-HMAC-SHA256 (210,000 iterations, 16-byte random salt) and updated the generated Manifest V3 `popup.js` to verify with Web Crypto `deriveBits` and constant-time comparison. |
+| Production CSP permitted `'unsafe-eval'` and lacked explicit framing policy; coding sandbox nonce used `Math.random()` and omitted origin check | Medium | `serverSecurity.ts`, `src/components/CodingAssistantView.tsx`, `electron/main.cjs` | Removed `'unsafe-eval'` from `script-src` in production builds, added CSP `frame-ancestors` with opt-in `ENFORCE_DENY_FRAME=true` (`X-Frame-Options: DENY` / `frame-ancestors 'none'`), added `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer` to Electron's local server, and upgraded coding sandbox nonces to 128-bit `crypto.getRandomValues` with `ev.origin !== 'null'` filtering. |
+| Missing secret/local-state patterns in `.gitignore` and implicit production sourcemap setting | Low | `.gitignore`, `vite.config.ts` | Added `.scarvex_auth/`, `.scarvex_uploads/`, `*.pem`, `*.key`, `*.p12`, `*.jks`, `*.keystore`, `*.sql`, `*.bak`, and `*.dump` to `.gitignore`, and explicitly set `build: { sourcemap: false }` in `vite.config.ts`. |
 
 ### Safeguards Verified
 
 | Area | Target | Status | Notes |
 | --- | --- | --- | --- |
-| CORS & WebSocket Origin Policy | `serverSecurity.ts` | Pass | Verified strict origin allowlist; rejects untrusted origins (`null`, phishing domains) while preserving localhost and configured preview hosts. |
-| Security Headers & CSP | `serverSecurity.ts` | Pass | Verified `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `object-src 'none'`, and HTTPS HSTS headers. |
-| Error Message Redaction | `serverSecurity.ts` | Pass | Verified redaction of Google/OpenAI-style keys, Bearer tokens, and local filesystem paths in client error payloads. |
-| TypeScript & Bundle Build | `npm run lint` / `vite build` | Pass | Zero compiler or Vite build errors after final edits. |
-| Firestore Rules Lint & Deployment | `firestore.rules` | Pass | `npx eslint firestore.rules` exited with 0 issues and deployed via `DeployRules`. |
-| Transitive Dependencies (`bun audit`) | `package.json` | Noted | 6 transitive advisories (`@grpc/grpc-js@1.9.16`, `glob@11.1.0`, `minimatch`) exist in build/tooling or legacy Node gRPC chains outside browser bundle and Express server execution paths. |
+| CORS & WebSocket Origin Policy | `serverSecurity.ts` | Pass | Verified strict origin allowlist; live `OPTIONS /api/health` with `Origin: https://evil.example` returned `403`. |
+| Security Headers & CSP | `serverSecurity.ts` | Pass | Verified `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `frame-ancestors`, `object-src 'none'`, and HTTPS HSTS / production `'unsafe-eval'` removal. |
+| Error Message Redaction | `server.ts`, `serverSecurity.ts`, `serverCertificates.ts` | Pass | Live malformed JSON `POST /api/compliance/marketing-opt-out` returned `400 {"error":"Malformed JSON request body."}` with no stack trace. |
+| Admin Authentication | `serverAdmin.ts`, `serverConnect.ts` | Pass | Live unauthenticated `GET /api/admin/overview` returned `401`. |
+| TypeScript & Bundle Build | `npm run lint` / `vite build` | Pass | `tsc --noEmit` and `compile_applet` both succeeded with zero errors. |
+| Automated Test Suite | `tests/*.test.ts` | Pass | 34/34 unit and security tests passed. |
+| Firestore Rules Lint | `firestore.rules` | Pass | `npx eslint firestore.rules` exited with 0 issues. |
+| Transitive Dependencies (`bun audit`) | `package.json` | Noted | 5 transitive advisories (1 high, 3 moderate, 1 low): `@grpc/grpc-js@1.9.16`, `glob@11.1.0`, and `minimatch` (`11.0.12`, `5.1.9`, `10.2.6`). Not auto-upgraded to avoid breaking major versions. |
 
 ---
 
@@ -112,3 +119,37 @@ $ lint_applet ($ tsc --noEmit)
 Linting completed successfully
 ```
 
+### 6. 19-Point Security Audit & Hardening Pass Verification
+- **Malformed JSON & Error Redaction:** Verified live `POST /api/compliance/marketing-opt-out` with invalid JSON returns `400 {"error":"Malformed JSON request body."}` with zero stack trace or HTML dump.
+- **CORS & Admin Gate:** Verified live untrusted `OPTIONS /api/health` (`Origin: https://evil.example`) returns `403` and unauthenticated `GET /api/admin/overview` returns `401`.
+- **Upload Pre-Decode & Extension PIN Hashing:** Base64 payloads are checked for length and valid character set prior to `Buffer.from`, and exported Website Locker PINs use salted PBKDF2-HMAC-SHA256 (210,000 iterations) with constant-time verification.
+- **Iframe Sandbox, CSP Framing & `.gitignore`:** Coding sandbox uses a 128-bit crypto nonce and `ev.origin !== 'null'` check; CSP includes `frame-ancestors` (with `ENFORCE_DENY_FRAME=true` opt-in for standalone `DENY`); `.scarvex_auth/`, `.scarvex_uploads/`, keys, and backups are ignored; `vite.config.ts` disables production sourcemaps.
+
+```text
+$ npx tsx --test tests/security.test.ts tests/compliance.test.ts tests/phoneAuth.test.ts tests/seoBrandIdentity.test.ts tests/offlineAndLab.test.ts
+# tests 34
+# pass 34
+# fail 0
+
+$ npx eslint firestore.rules
+ESLINT_RULES_OK
+
+$ bun audit
+5 vulnerabilities (1 high, 3 moderate, 1 low)
+
+$ curl -sI http://127.0.0.1:3000/ (selected headers)
+HTTP/1.1 200 OK
+X-Content-Type-Options: nosniff
+Referrer-Policy: strict-origin-when-cross-origin
+Permissions-Policy: camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=(), magnetometer=()
+Content-Security-Policy: ... frame-ancestors 'self' https://aistudio.google.com https://*.google.com; object-src 'none'; base-uri 'self'; form-action 'self'
+
+$ curl -X POST /api/compliance/marketing-opt-out -d '{bad'
+{"error":"Malformed JSON request body."} (HTTP 400)
+
+$ curl -X OPTIONS /api/health -H "Origin: https://evil.example"
+{"error":"Cross-origin request blocked by server CORS policy."} (HTTP 403)
+
+$ curl /api/admin/overview
+{"error":"Authentication required for admin endpoints."} (HTTP 401)
+```

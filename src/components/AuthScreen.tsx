@@ -21,7 +21,7 @@ export function AuthScreen({ onRevisitTour }: AuthScreenProps) {
   const prefersReducedMotion = useReducedMotion();
 
   return (
-    <div className="relative min-h-dvh w-full overflow-x-hidden overflow-y-auto pt-safe pb-safe bg-[var(--bg)] text-[var(--text)] flex items-center justify-center px-4 py-8">
+    <div className="relative min-h-dvh w-full overflow-x-hidden overflow-y-auto pt-safe pb-safe bg-transparent text-[var(--text)] flex items-center justify-center px-4 py-8">
       <AuthGeometricBackdrop />
 
       <AnimatePresence mode="wait">
@@ -61,14 +61,14 @@ export function AuthScreen({ onRevisitTour }: AuthScreenProps) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: prefersReducedMotion ? 0 : 0.04, duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 onClick={() => setSelectedPortal('student')}
-                className="group text-left rounded-[10px] bg-[var(--card)] border border-[var(--border)] hover:border-[var(--border-strong)] p-5 flex flex-col justify-between gap-6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="group text-left scarvex-clay-glass hover:border-[var(--accent-border)] hover:-translate-y-0.5 active:scale-[0.99] p-5 flex flex-col justify-between gap-6 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="w-10 h-10 rounded-[6px] bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center shrink-0">
-                      <GraduationCap className="w-5 h-5" strokeWidth={1.5} />
+                    <div className="w-11 h-11 rounded-[14px] bg-[var(--accent-subtle)] border border-[var(--accent-border)] shadow-[var(--clay-pill-active-shadow)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                      <GraduationCap className="w-5 h-5" strokeWidth={1.6} />
                     </div>
-                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-dim)] border border-[var(--border)] px-2 py-0.5 rounded-[4px]">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-dim)] bg-[var(--clay-input-bg)] border border-[var(--clay-border)] px-2.5 py-1 rounded-[8px]">
                       01 · Learner
                     </span>
                   </div>
@@ -82,7 +82,7 @@ export function AuthScreen({ onRevisitTour }: AuthScreenProps) {
                   </div>
                 </div>
 
-                <div className="studio-btn-primary w-full min-h-[40px] px-3.5 text-[13px] font-medium flex items-center justify-between gap-2">
+                <div className="studio-btn-primary w-full min-h-[42px] px-4 text-[13px] font-medium flex items-center justify-between gap-2">
                   <span>Continue as Student</span>
                   <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.5} />
                 </div>
@@ -95,14 +95,14 @@ export function AuthScreen({ onRevisitTour }: AuthScreenProps) {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: prefersReducedMotion ? 0 : 0.08, duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
                 onClick={() => setSelectedPortal('teacher')}
-                className="group text-left rounded-[10px] bg-[var(--card)] border border-[var(--border)] hover:border-[var(--border-strong)] p-5 flex flex-col justify-between gap-6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="group text-left scarvex-clay-glass hover:border-[var(--accent-border)] hover:-translate-y-0.5 active:scale-[0.99] p-5 flex flex-col justify-between gap-6 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="w-10 h-10 rounded-[6px] bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] flex items-center justify-center shrink-0">
-                      <School className="w-5 h-5" strokeWidth={1.5} />
+                    <div className="w-11 h-11 rounded-[14px] bg-[var(--clay-input-bg)] border border-[var(--clay-border)] shadow-[var(--clay-btn-sec-shadow)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                      <School className="w-5 h-5" strokeWidth={1.6} />
                     </div>
-                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-dim)] border border-[var(--border)] px-2 py-0.5 rounded-[4px]">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-dim)] bg-[var(--clay-input-bg)] border border-[var(--clay-border)] px-2.5 py-1 rounded-[8px]">
                       02 · Educator
                     </span>
                   </div>

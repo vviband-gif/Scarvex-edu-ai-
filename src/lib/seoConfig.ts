@@ -9,17 +9,20 @@ export const SEO_SITE = {
   creatorName: 'Vignesh',
   canonicalOrigin: 'https://scarvexeduai.ai.studio',
   verificationFile: 'google622f7ba27dcfa963.html',
-  defaultImagePath: '/og-image.jpg?v=3',
-  logoPath: '/pwa-512x512.png?v=3',
+  defaultImagePath: '/og-image.jpg',
+  logoPath: '/logo.png',
+  logoWebpPath: '/logo.webp',
+  organizationDescription: 'Adaptive AI learning platform for students.',
   locale: 'en_US',
   twitterCard: 'summary_large_image',
-  lastUpdated: '2026-12-21',
+  lastUpdated: '2026-12-22',
   socialUrls: [
     'https://www.instagram.com/scarvex.labs/',
     'https://www.instagram.com/vigneshfx08/',
   ] as const,
   ids: {
     organization: 'https://scarvexeduai.ai.studio/#organization',
+    logo: 'https://scarvexeduai.ai.studio/#logo',
     creator: 'https://scarvexeduai.ai.studio/#creator',
     website: 'https://scarvexeduai.ai.studio/#website',
     software: 'https://scarvexeduai.ai.studio/#software',
@@ -363,7 +366,7 @@ export const SEO_PAGES: Record<PublicSeoPageId, SeoPageConfig> = {
     label: 'Home',
     title: 'SCARVEX EDU AI — Adaptive AI Learning Platform for Students',
     description:
-      'SCARVEX EDU AI is an adaptive AI learning platform with an AI study assistant, 3D learning lab, PDF tutor, flashcards, quizzes, and educator tools.',
+      'SCARVEX EDU AI is an adaptive AI learning platform featuring an AI study assistant, 3D learning lab, PDF tutor, flashcards, quizzes and educator tools.',
     keywords: [
       'SCARVEX EDU AI',
       'AI learning platform',
@@ -939,15 +942,20 @@ export function buildSeoMetadataForRoute(
     {
       '@type': 'Organization',
       '@id': SEO_SITE.ids.organization,
-      name: SEO_SITE.parentBrand,
-      alternateName: SEO_SITE.brandName,
+      name: SEO_SITE.brandName,
+      alternateName: SEO_SITE.parentBrand,
       url: `${SEO_SITE.canonicalOrigin}/`,
+      description: SEO_SITE.organizationDescription,
       logo: {
         '@type': 'ImageObject',
+        '@id': SEO_SITE.ids.logo,
         url: logoUrl,
+        contentUrl: logoUrl,
         width: 512,
         height: 512,
+        caption: 'SCARVEX EDU AI Logo',
       },
+      image: { '@id': SEO_SITE.ids.logo },
       founder: { '@id': SEO_SITE.ids.creator },
       sameAs: [...SEO_SITE.socialUrls],
     },
@@ -964,6 +972,7 @@ export function buildSeoMetadataForRoute(
       name: SEO_SITE.brandName,
       alternateName: ['SCARVEX Education AI', 'SCARVEX AI Education', 'SCARVEX Learning Platform'],
       url: `${SEO_SITE.canonicalOrigin}/`,
+      description: SEO_PAGES.home.description,
       publisher: { '@id': SEO_SITE.ids.organization },
       inLanguage: 'en',
     },
@@ -1080,7 +1089,8 @@ export function buildSeoMetadataForRoute(
       name: page.title,
       description: page.description,
       isPartOf: { '@id': SEO_SITE.ids.website },
-      about: { '@id': SEO_SITE.ids.software },
+      about: { '@id': page.id === 'home' ? SEO_SITE.ids.organization : SEO_SITE.ids.software },
+      primaryImageOfPage: { '@id': SEO_SITE.ids.logo },
       inLanguage: 'en',
     },
   ];
@@ -1103,17 +1113,6 @@ export function buildSeoMetadataForRoute(
           item: canonicalUrl,
         },
       ],
-    });
-  }
-
-  if (page.id === 'institution-solutions') {
-    graph.push({
-      '@type': 'EducationalOrganization',
-      '@id': `${canonicalUrl}#educational-org`,
-      name: SEO_SITE.brandName,
-      url: `${SEO_SITE.canonicalOrigin}/`,
-      description: page.description,
-      sameAs: [...SEO_SITE.socialUrls],
     });
   }
 

@@ -71,8 +71,7 @@ import {
 import { BouncyCheckmark } from './BouncyCheckmark';
 import { AuthCreatorCredit } from './BrandAttribution';
 
-export const SCARVEX_LOGO =
-  '/assets/aistudio/file_00000000ed6082089c5c3ccbf49bbd4f_cd6da171.png';
+export const SCARVEX_LOGO = '/logo.png';
 
 type CardMode = 'login' | 'signup' | 'forgot' | 'phone';
 

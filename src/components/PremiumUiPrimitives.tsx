@@ -26,7 +26,7 @@ export function WorkspaceSkeleton({ title }: WorkspaceSkeletonProps) {
       </div>
 
       {/* KPI metric row skeleton */}
-      <div className="rounded-[10px] bg-[var(--card)] border border-[var(--border)] grid grid-cols-2 lg:grid-cols-4 divide-x divide-[var(--border)]">
+      <div className="scarvex-clay grid grid-cols-2 lg:grid-cols-4 divide-x divide-[var(--border)] overflow-hidden">
         {[0, 1, 2, 3].map((idx) => (
           <div key={idx} className="p-5 space-y-3">
             <div className="h-2.5 w-20 rounded-[3px] mono-skeleton" />
@@ -38,26 +38,26 @@ export function WorkspaceSkeleton({ title }: WorkspaceSkeletonProps) {
 
       {/* Main split workspace skeleton */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 rounded-[10px] bg-[var(--card)] border border-[var(--border)] p-5 space-y-4 min-h-[260px]">
+        <div className="lg:col-span-8 scarvex-clay p-5 space-y-4 min-h-[260px]">
           <div className="flex items-center justify-between gap-3">
-            <div className="h-4 w-44 rounded-[4px] mono-skeleton" />
-            <div className="h-7 w-24 rounded-[6px] mono-skeleton" />
+            <div className="h-4 w-44 rounded-[6px] mono-skeleton" />
+            <div className="h-7 w-24 rounded-[10px] mono-skeleton" />
           </div>
           <div className="space-y-2.5">
-            <div className="h-3.5 w-full rounded-[3px] mono-skeleton" />
-            <div className="h-3.5 w-5/6 rounded-[3px] mono-skeleton" />
-            <div className="h-3.5 w-2/3 rounded-[3px] mono-skeleton" />
+            <div className="h-3.5 w-full rounded-[4px] mono-skeleton" />
+            <div className="h-3.5 w-5/6 rounded-[4px] mono-skeleton" />
+            <div className="h-3.5 w-2/3 rounded-[4px] mono-skeleton" />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <div className="h-24 rounded-[8px] mono-skeleton" />
-            <div className="h-24 rounded-[8px] mono-skeleton" />
+            <div className="h-24 rounded-[14px] mono-skeleton" />
+            <div className="h-24 rounded-[14px] mono-skeleton" />
           </div>
         </div>
-        <div className="lg:col-span-4 rounded-[10px] bg-[var(--card)] border border-[var(--border)] p-5 space-y-3 min-h-[260px]">
-          <div className="h-4 w-36 rounded-[4px] mono-skeleton" />
-          <div className="h-14 rounded-[8px] mono-skeleton" />
-          <div className="h-14 rounded-[8px] mono-skeleton" />
-          <div className="h-14 rounded-[8px] mono-skeleton" />
+        <div className="lg:col-span-4 scarvex-clay p-5 space-y-3 min-h-[260px]">
+          <div className="h-4 w-36 rounded-[6px] mono-skeleton" />
+          <div className="h-14 rounded-[12px] mono-skeleton" />
+          <div className="h-14 rounded-[12px] mono-skeleton" />
+          <div className="h-14 rounded-[12px] mono-skeleton" />
         </div>
       </div>
 
@@ -93,7 +93,7 @@ export function EmptyStateCard({
 }: EmptyStateCardProps) {
   return (
     <div
-      className={`rounded-[10px] bg-[var(--surface)] border border-[var(--border)] text-center flex flex-col items-center justify-center ${
+      className={`scarvex-clay text-center flex flex-col items-center justify-center ${
         compact ? 'p-5 space-y-2.5' : 'p-8 sm:p-10 space-y-3.5'
       }`}
     >
@@ -146,7 +146,7 @@ export function ErrorStateCard({
   return (
     <div
       role="alert"
-      className="rounded-[10px] bg-[var(--card)] border border-[var(--border-strong)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      className="scarvex-clay p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
     >
       <div className="flex items-start gap-3 min-w-0">
         <AlertTriangle className="w-4 h-4 text-[var(--text)] shrink-0 mt-0.5" strokeWidth={1.5} />

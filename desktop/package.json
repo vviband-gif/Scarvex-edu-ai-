@@ -7,9 +7,9 @@
   "author": "SCARVEX LABS",
   "main": "electron/main.cjs",
   "scripts": {
-    "build:exe": "electron-builder --config ../electron-builder.yml --win nsis portable",
-    "build:nsis": "electron-builder --config ../electron-builder.yml --win nsis",
-    "build:portable": "electron-builder --config ../electron-builder.yml --win portable",
+    "build:exe": "electron-builder --config ../electron-builder.yml --win nsis portable --publish never",
+    "build:nsis": "electron-builder --config ../electron-builder.yml --win nsis --publish never",
+    "build:portable": "electron-builder --config ../electron-builder.yml --win portable --publish never",
     "start": "electron ."
   },
   "dependencies": {

@@ -395,9 +395,10 @@ async function startServer() {
 
   app.use(express.json({ limit: '30mb' }));
 
-  // Global sliding-window rate limiter for all state-changing API routes (honoring Express trust proxy)
+  // Global sliding-window rate limiter for API routes (honoring Express trust proxy)
   const aiRateBuckets = new Map<string, number[]>();
   const generalMutationBuckets = new Map<string, number[]>();
+  const generalReadBuckets = new Map<string, number[]>();
   app.use('/api', (req, res, next) => {
     const isAi =
       req.path.startsWith('/ai/') ||
@@ -411,14 +412,19 @@ async function startServer() {
       req.path.startsWith('/v40/') ||
       req.path.startsWith('/v50/');
     trackApiRequest(isAi);
-    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    if (req.method === 'HEAD' || req.method === 'OPTIONS') {
+      next();
+      return;
+    }
+    if (req.method === 'GET' && req.path === '/health') {
       next();
       return;
     }
     const clientIp = getClientIp(req);
     const now = Date.now();
-    const bucketMap = isAi ? aiRateBuckets : generalMutationBuckets;
-    const limit = isAi ? 60 : 100;
+    const isRead = req.method === 'GET';
+    const bucketMap = isRead ? generalReadBuckets : isAi ? aiRateBuckets : generalMutationBuckets;
+    const limit = isRead ? 180 : isAi ? 60 : 100;
     const recent = (bucketMap.get(clientIp) ?? []).filter((ts) => now - ts < 60_000);
     if (recent.length >= limit) {
       trackRateLimitBlock(`/api${req.path}`);
@@ -1873,19 +1879,31 @@ Rules:
     /\.(?:js|mjs|cjs|css|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|eot|json|webmanifest|wasm|pdf|mp3|mp4|wav|webm|txt|xml)$/i;
 
   const attachStaticFallback = () => {
+    app.get('/manifest.webmanifest', (_req, res) => {
+      res.redirect(301, '/site.webmanifest');
+    });
+
     if (fs.existsSync(distPath)) {
       app.use(
         express.static(distPath, {
           index: false,
           setHeaders: (res, filePath) => {
             const normalized = filePath.replace(/\\/g, '/');
-            if (
+            if (normalized.endsWith('/site.webmanifest') || normalized.endsWith('/manifest.webmanifest')) {
+              res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            } else if (
               normalized.endsWith('/index.html') ||
               normalized.endsWith('/sw.js') ||
-              normalized.endsWith('/registerSW.js') ||
-              normalized.endsWith('/manifest.webmanifest')
+              normalized.endsWith('/registerSW.js')
             ) {
               res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            } else if (
+              /\/(?:favicon\.ico|favicon\.svg|favicon-\d+x\d+\.png|icon\.svg|apple-touch-icon\.png|android-chrome-\d+x\d+\.png|logo\.png|logo\.webp|og-image\.jpg|pwa-(?:maskable-)?\d+x\d+\.png)$/i.test(
+                normalized,
+              )
+            ) {
+              res.setHeader('Cache-Control', 'public, max-age=86400');
             } else if (
               normalized.includes('/assets/') &&
               !normalized.includes('/assets/aistudio/')
@@ -1984,6 +2002,11 @@ Rules:
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.status(200).send('// Service worker disabled in dev preview.\n');
     });
+    app.get('/@vite-plugin-pwa/pwa-entry-point-loaded', (_req, res) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.status(200).send('export default function registerDevSW() {}\n');
+    });
 
     try {
       const { createServer: createViteServer } = await import('vite');
@@ -2007,6 +2030,28 @@ Rules:
   } else {
     attachStaticFallback();
   }
+
+  // Global error handler — never leak stack traces or internal paths in API responses
+  app.use((err: { status?: number; type?: string; message?: string }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Malformed JSON request body.' });
+      return;
+    }
+    if (err?.type === 'entity.too.large') {
+      res.status(413).json({ error: 'Request payload exceeds maximum allowed size.' });
+      return;
+    }
+    const status = typeof err?.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+    const message = status >= 500
+      ? 'An unexpected server error occurred. Please retry.'
+      : sanitizeErrorForClient(err, 'Invalid request.');
+    recordServerEvent('error', 'unhandled_http_error', `HTTP ${status} error intercepted`);
+    res.status(status).json({ error: message });
+  });
 
   server.on('error', (err) => {
     console.error(`Fatal HTTP server error on port ${PORT}:`, err);

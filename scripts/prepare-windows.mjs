@@ -64,7 +64,7 @@ if (!fs.existsSync(path.join(ROOT, 'dist', 'index.html'))) {
 // 2. Install isolated Electron dependencies inside ./desktop
 if (!fs.existsSync(path.join(DESKTOP_DIR, 'node_modules', 'electron-builder'))) {
   console.log('Step 2/3: Installing Electron & electron-builder in ./desktop...');
-  runNpm(['install'], DESKTOP_DIR);
+  runNpm(['install', '--no-audit', '--no-fund', '--legacy-peer-deps'], DESKTOP_DIR);
 } else {
   console.log('Step 2/3: Electron toolchain already installed.');
 }
@@ -77,7 +77,9 @@ function syncDir(src, dest) {
 
 const iconPath = path.join(ROOT, 'build-resources', 'icon.png');
 if (!fs.existsSync(iconPath)) {
-  const srcIcon = path.join(ROOT, 'public', 'pwa-512x512.png');
+  const rgbaIcon = path.join(ROOT, 'public', 'android-chrome-512x512.png');
+  const pwaIcon = path.join(ROOT, 'public', 'pwa-512x512.png');
+  const srcIcon = fs.existsSync(rgbaIcon) ? rgbaIcon : pwaIcon;
   fs.mkdirSync(path.dirname(iconPath), { recursive: true });
   fs.copyFileSync(srcIcon, iconPath);
 }
@@ -89,12 +91,27 @@ syncDir(path.join(ROOT, 'build-resources'), path.join(DESKTOP_DIR, 'build-resour
 
 // 4. Build Windows NSIS installer + Portable EXE
 console.log('Step 3/3: Packaging SCARVEX_EDU_AI.exe and SCARVEX_EDU_AI_Portable.exe...');
+const buildEnv = {
+  ...process.env,
+  CSC_IDENTITY_AUTO_DISCOVERY:
+    process.env.CSC_LINK ? process.env.CSC_IDENTITY_AUTO_DISCOVERY || 'true' : 'false',
+};
 const ebCli = path.join(DESKTOP_DIR, 'node_modules', 'electron-builder', 'cli.js');
 if (fs.existsSync(ebCli)) {
   run(
     process.execPath,
-    [ebCli, '--config', path.join(ROOT, 'electron-builder.yml'), '--win', 'nsis', 'portable'],
+    [
+      ebCli,
+      '--config',
+      path.join(ROOT, 'electron-builder.yml'),
+      '--win',
+      'nsis',
+      'portable',
+      '--publish',
+      'never',
+    ],
     DESKTOP_DIR,
+    { env: buildEnv },
   );
 } else {
   runNpm(['run', 'build:exe'], DESKTOP_DIR);

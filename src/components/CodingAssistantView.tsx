@@ -327,7 +327,16 @@ export function CodingAssistantView() {
   const [previewWidth, setPreviewWidth] = useState<'full' | 'tablet' | 'mobile'>('full');
   const [runCounter, setRunCounter] = useState(1);
   const [consoleLogs, setConsoleLogs] = useState<ConsoleEntry[]>([]);
-  const sandboxNonceRef = useRef<string>(`scx_${Math.random().toString(36).slice(2, 10)}`);
+  const sandboxNonceRef = useRef<string>(
+    (() => {
+      if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        return `scx_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+      }
+      return `scx_${Date.now().toString(36)}`;
+    })(),
+  );
 
   // Multi-Language AI Code Lab State
   const [language, setLanguage] = useState('Python');
@@ -367,9 +376,10 @@ export function CodingAssistantView() {
     }
   };
 
-  // Listen to isolated sandbox console messages
+  // Listen to isolated sandbox console messages (opaque origin 'null' + cryptographic nonce)
   useEffect(() => {
     const onMessage = (ev: MessageEvent) => {
+      if (ev.origin !== 'null') return;
       const data = ev.data as { source?: string; nonce?: string; level?: string; text?: string } | null;
       if (!data || data.source !== 'scarvex-sandbox' || data.nonce !== sandboxNonceRef.current) return;
       const lvl = data.level === 'error' || data.level === 'warn' ? data.level : 'log';

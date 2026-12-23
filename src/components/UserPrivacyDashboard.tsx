@@ -219,11 +219,11 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
         <div
           className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
             bannerMsg.kind === 'ok'
-              ? 'border-[#383842] bg-[#151519] text-[#F4F4F2]'
-              : 'border-[#52525B] bg-[#181818] text-[#F4F4F2]'
+              ? 'border-[var(--accent-border)] bg-[var(--accent-subtle)] text-[var(--text)]'
+              : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)]'
           }`}
         >
-          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[#0A7AFF]" />
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-[var(--accent)]" />
           <span>{bannerMsg.text}</span>
         </div>
       )}
@@ -232,7 +232,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
       <div className="grid gap-3 md:grid-cols-2">
         <div className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] space-y-2 text-xs">
           <p className="font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-            <User className="w-3.5 h-3.5 text-[#0A7AFF]" />
+            <User className="w-3.5 h-3.5 text-[var(--accent)]" />
             Personal Information Overview
           </p>
           <div className="space-y-1 text-[var(--text-secondary)]">
@@ -258,7 +258,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
 
         <div className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] space-y-2 text-xs">
           <p className="font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#0A7AFF]" />
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)]" />
             Consent &amp; Account Security
           </p>
           <div className="space-y-1 text-[var(--text-secondary)]">
@@ -293,7 +293,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
         <div className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] flex items-center justify-between gap-3 text-xs">
           <div className="space-y-0.5">
             <p className="font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-              <Globe className="w-3.5 h-3.5 text-[#0A7AFF]" />
+              <Globe className="w-3.5 h-3.5 text-[var(--accent)]" />
               Public Leaderboard Visibility
             </p>
             <p className="text-[var(--text-muted)]">
@@ -306,7 +306,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
             onClick={() => void handleToggleLeaderboard()}
             className={`shrink-0 px-3 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
               leaderboardVisible
-                ? 'border-[#0A7AFF] bg-[#0A7AFF]/15 text-[var(--text-primary)]'
+                ? 'border-[var(--accent)] bg-[var(--accent-subtle)] text-[var(--text-primary)]'
                 : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
             }`}
           >
@@ -317,7 +317,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
         <div className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] flex items-center justify-between gap-3 text-xs">
           <div className="space-y-0.5">
             <p className="font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-              <Baby className="w-3.5 h-3.5 text-[#0A7AFF]" />
+              <Baby className="w-3.5 h-3.5 text-[var(--accent)]" />
               Parent / Guardian Consent
             </p>
             <p className="text-[var(--text-muted)]">
@@ -333,7 +333,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
           <button
             type="button"
             onClick={() => onNavigate('legal')}
-            className="shrink-0 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[#383842]"
+            className="shrink-0 px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)]"
           >
             Manage
           </button>
@@ -344,7 +344,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
       <div className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)] space-y-2.5 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-            <Cookie className="w-3.5 h-3.5 text-[#0A7AFF]" />
+            <Cookie className="w-3.5 h-3.5 text-[var(--accent)]" />
             Cookie &amp; Browser Storage Preferences
           </p>
           <span className="text-[11px] text-[var(--text-muted)]">
@@ -357,7 +357,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
               type="checkbox"
               checked={prefToggle}
               onChange={(e) => setPrefToggle(e.target.checked)}
-              className="accent-[#0A7AFF]"
+              className="accent-[var(--accent)]"
             />
             Preference Storage
           </label>
@@ -371,7 +371,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
               disabled={isMinorAccount}
               checked={isMinorAccount ? false : analyticsToggle}
               onChange={(e) => setAnalyticsToggle(e.target.checked)}
-              className="accent-[#0A7AFF]"
+              className="accent-[var(--accent)]"
             />
             Optional Analytics {isMinorAccount ? '(Locked off for <18)' : ''}
           </label>
@@ -379,7 +379,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
             type="button"
             disabled={savingCookies}
             onClick={() => void handleSaveCookies()}
-            className="ml-auto px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-primary)] hover:border-[#383842] disabled:opacity-50"
+            className="ml-auto px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[11px] font-semibold text-[var(--text-primary)] hover:border-[var(--accent-border)] disabled:opacity-50"
           >
             {savingCookies ? 'Saving...' : 'Save Cookie Choices'}
           </button>
@@ -392,7 +392,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
           type="button"
           disabled={exporting}
           onClick={() => void handleExport()}
-          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[#383842] inline-flex items-center gap-1.5 disabled:opacity-50"
+          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           <Download className="w-3.5 h-3.5" />
           {exporting ? 'Exporting...' : 'Download JSON Export'}
@@ -401,7 +401,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
         <button
           type="button"
           onClick={() => setShowCorrectionForm((v) => !v)}
-          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[#383842] inline-flex items-center gap-1.5"
+          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center gap-1.5"
         >
           <FileEdit className="w-3.5 h-3.5" />
           Request Data Correction
@@ -411,7 +411,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
           type="button"
           disabled={optOutBusy}
           onClick={() => void handleMarketingOptOut()}
-          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[#383842] inline-flex items-center gap-1.5 disabled:opacity-50"
+          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           <MailX className="w-3.5 h-3.5" />
           {optOutBusy ? 'Updating...' : 'Unsubscribe Marketing Emails'}
@@ -420,7 +420,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
         <button
           type="button"
           onClick={() => void handleDeletionShortcut()}
-          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[#383842] inline-flex items-center gap-1.5"
+          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center gap-1.5"
         >
           <Trash2 className="w-3.5 h-3.5" />
           Request Data Deletion
@@ -430,7 +430,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
           type="button"
           disabled={refreshingSession}
           onClick={() => void handleRefreshSession()}
-          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[#383842] inline-flex items-center gap-1.5 disabled:opacity-50"
+          className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center gap-1.5 disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshingSession ? 'animate-spin' : ''}`} />
           Refresh Session
@@ -440,7 +440,7 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
           <button
             type="button"
             onClick={() => void exitSession()}
-            className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[#383842] inline-flex items-center gap-1.5"
+            className="px-3 py-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent-border)] inline-flex items-center gap-1.5"
           >
             <LogOut className="w-3.5 h-3.5" />
             Sign Out Session
@@ -451,10 +451,10 @@ export function UserPrivacyDashboard({ onNavigate }: UserPrivacyDashboardProps) 
       {showCorrectionForm && (
         <form
           onSubmit={(e) => void handleCorrectionSubmit(e)}
-          className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[#383842] space-y-2.5 text-xs"
+          className="p-3.5 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border)] space-y-2.5 text-xs"
         >
           <p className="font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-[#0A7AFF]" />
+            <KeyRound className="w-3.5 h-3.5 text-[var(--accent)]" />
             Submit Data Correction Request
           </p>
           <input

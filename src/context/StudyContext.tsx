@@ -481,12 +481,12 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
   const [loadingData, setLoadingData] = useState(false);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
 
-  // Unified Pure Black & White Monochrome System (no alternative colour themes)
+  // Official SCARVEX EDU AI Logo Design System: White Mode (primary) & Black Mode
   const [theme, setThemeState] = useState<ThemeMode>(() => {
     try {
-      return localStorage.getItem('scarvex_theme_mode_v2') === 'light' ? 'light' : 'dark';
+      return localStorage.getItem('scarvex_theme_mode_v3') === 'dark' ? 'dark' : 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   });
   const obsidianVariant: ObsidianThemeVariant = 'pure_obsidian';
@@ -731,19 +731,19 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     [isOfflineOrTransientError],
   );
 
-  // Unified Studio Design System: Dark (Obsidian, default) & Light ("Paper") modes
+  // Official SCARVEX EDU AI Design System: White Mode (Primary) & Black Mode
   const setTheme = useCallback((mode: ThemeMode) => {
-    const resolved: 'dark' | 'light' = mode === 'light' ? 'light' : 'dark';
+    const resolved: 'dark' | 'light' = mode === 'dark' ? 'dark' : 'light';
     setThemeState(resolved);
     if (typeof document !== 'undefined') {
       document.documentElement.classList.toggle('dark', resolved === 'dark');
-      document.documentElement.style.backgroundColor = resolved === 'dark' ? '#08080A' : '#F6F6F4';
-      document.documentElement.style.color = resolved === 'dark' ? '#F4F4F2' : '#101012';
+      document.documentElement.style.backgroundColor = resolved === 'dark' ? '#000000' : '#FFFFFF';
+      document.documentElement.style.color = resolved === 'dark' ? '#FFFFFF' : '#000000';
       const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-      if (meta) meta.content = resolved === 'dark' ? '#08080A' : '#F6F6F4';
+      if (meta) meta.content = resolved === 'dark' ? '#000000' : '#FFFFFF';
     }
     try {
-      localStorage.setItem('scarvex_theme_mode_v2', resolved);
+      localStorage.setItem('scarvex_theme_mode_v3', resolved);
     } catch {
       // ignore
     }
@@ -779,18 +779,18 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
     if (typeof document === 'undefined') return;
     let stored: string | null = null;
     try {
-      stored = localStorage.getItem('scarvex_theme_mode_v2');
+      stored = localStorage.getItem('scarvex_theme_mode_v3');
     } catch {
       // ignore
     }
-    const resolved: 'dark' | 'light' = stored === 'light' ? 'light' : 'dark';
+    const resolved: 'dark' | 'light' = stored === 'dark' ? 'dark' : 'light';
     setThemeState(resolved);
     document.documentElement.classList.toggle('dark', resolved === 'dark');
     document.documentElement.removeAttribute('data-obsidian-theme');
-    document.documentElement.style.backgroundColor = resolved === 'dark' ? '#08080A' : '#F6F6F4';
-    document.documentElement.style.color = resolved === 'dark' ? '#F4F4F2' : '#101012';
+    document.documentElement.style.backgroundColor = resolved === 'dark' ? '#000000' : '#FFFFFF';
+    document.documentElement.style.color = resolved === 'dark' ? '#FFFFFF' : '#000000';
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (meta) meta.content = resolved === 'dark' ? '#08080A' : '#F6F6F4';
+    if (meta) meta.content = resolved === 'dark' ? '#000000' : '#FFFFFF';
   }, []);
 
   useEffect(() => {

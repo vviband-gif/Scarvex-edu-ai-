@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import type { Express, Request, Response } from 'express';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
+import { sanitizeErrorForClient } from './serverSecurity.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1058,10 +1059,13 @@ export function registerCertificateRoutes(app: Express): void {
         },
       });
     } catch (err) {
-      const status = (err as { status?: number })?.status ?? 500;
-      const message = err instanceof Error ? err.message : 'Unable to issue certificate right now.';
-      console.error('[/api/certificates/issue]', message);
-      res.status(status).json({ error: message });
+      const rawStatus = (err as { status?: number })?.status ?? 500;
+      const status = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+      const fallback = 'Unable to issue certificate right now.';
+      const safeMessage =
+        status >= 500 ? fallback : sanitizeErrorForClient(err, fallback);
+      console.error('[/api/certificates/issue]', status);
+      res.status(status).json({ error: safeMessage });
     }
   });
 
@@ -1197,10 +1201,13 @@ export function registerCertificateRoutes(app: Express): void {
       res.setHeader('Content-Length', String(pdfBuffer.length));
       res.send(pdfBuffer);
     } catch (err) {
-      const status = (err as { status?: number })?.status ?? 500;
-      const message = err instanceof Error ? err.message : 'PDF generation failed. Please try again.';
-      console.error('[/api/certificates/:id/pdf]', message);
-      res.status(status).json({ error: message });
+      const rawStatus = (err as { status?: number })?.status ?? 500;
+      const status = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500;
+      const fallback = 'PDF generation failed. Please try again.';
+      const safeMessage =
+        status >= 500 ? fallback : sanitizeErrorForClient(err, fallback);
+      console.error('[/api/certificates/:id/pdf]', status);
+      res.status(status).json({ error: safeMessage });
     }
   });
 }
