@@ -14,7 +14,6 @@ asarUnpack:
   - build-resources/**
 compression: normal
 forceCodeSigning: false
-publish: null
 win:
   target:
     - target: nsis
@@ -24,8 +23,6 @@ win:
       arch:
         - x64
   icon: build-resources/icon.png
-  publisherName: SCARVEX LABS
-  verifyUpdateCodeSignature: false
 nsis:
   oneClick: false
   perMachine: false
