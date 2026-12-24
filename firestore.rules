@@ -626,6 +626,11 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isVerifiedOwner(userId)
         && isValidUserProfile(incoming(), userId)
+        && (
+          isAdmin()
+          || !('accountRole' in incoming())
+          || incoming().accountRole == 'student'
+        )
         && (!('phoneVerified' in incoming()) || incoming().phoneVerified == false || (isPhoneVerifiedToken() && ('phoneE164' in incoming()) && incoming().phoneE164 == request.auth.token.phone_number))
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -636,6 +641,14 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
+          isAdmin()
+          || (
+            (!('accountRole' in incoming()) && !('accountRole' in existing()))
+            || (('accountRole' in incoming()) && ('accountRole' in existing()) && incoming().accountRole == existing().accountRole)
+            || (!('accountRole' in existing()) && incoming().accountRole == 'student')
+          )
+        )
+        && (
           !('phoneVerified' in incoming())
           || incoming().phoneVerified == false
           || (('phoneVerified' in existing()) && incoming().phoneVerified == existing().phoneVerified)
@@ -645,7 +658,7 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'avatarUrl', 'username', 'bio', 'academicLevel',
             'subjects', 'privacyLeaderboardOptIn', 'highContrastMode',
-            'accountRole', 'institutionName', 'subjectSpecialty',
+            'institutionName', 'subjectSpecialty',
             'goalMode', 'targetHours', 'completedHoursToday',
             'targetLessons', 'completedLessonsToday', 'goalDate', 'xp',
             'weeklyXp', 'monthlyXp', 'weekKey', 'monthKey', 'streakDays',
@@ -656,6 +669,10 @@ service cloud.firestore {
             'phoneE164', 'phoneCountryCode', 'phoneMasked', 'phoneVerified', 'phoneVerifiedAtMs',
             'updatedAt'
           ])
+          || (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['accountRole', 'updatedAt'])
+          )
         );
       allow delete: if false;
 
@@ -959,6 +976,7 @@ service cloud.firestore {
         allow create: if isValidId(userId) && isValidId(recordId)
           && isVerifiedOwner(userId)
           && isValidParentalConsent(incoming(), userId)
+          && (isAdmin() || incoming().status == 'pending')
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
         allow update: if isValidId(userId) && isValidId(recordId)
@@ -967,6 +985,7 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
+          && (isAdmin() || incoming().status in ['pending', 'revoked'])
           && incoming().diff(existing()).affectedKeys().hasOnly([
             'guardianName', 'guardianEmail', 'relationship', 'verificationMethod',
             'verificationCodeHash', 'status', 'updatedAt'
@@ -1356,6 +1375,18 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/conversations/$(convId)).data.adminIds;
     }
 
+    function isConversationMemberAfter(convId) {
+      return isSignedIn()
+        && existsAfter(/databases/$(database)/documents/conversations/$(convId))
+        && request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(convId)).data.memberIds;
+    }
+
+    function isConversationAdminAfter(convId) {
+      return isSignedIn()
+        && existsAfter(/databases/$(database)/documents/conversations/$(convId))
+        && request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(convId)).data.adminIds;
+    }
+
     // 13. SCARVEX CONNECT Social Profiles (Strictly Zero-PII: no email, phone, address, or location)
     match /user_profiles/{userId} {
       function isValidConnectProfile(data, uid) {
@@ -1418,7 +1449,11 @@ service cloud.firestore {
         && isValidConnectProfile(incoming(), userId)
         && (
           isAdmin()
-          || (incoming().role == 'student' && incoming().verifiedTeacher == false)
+          || (
+            incoming().role == 'student'
+            && incoming().verifiedTeacher == false
+            && incoming().guardianApproved == false
+          )
         )
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -1433,11 +1468,13 @@ service cloud.firestore {
             isOwner(userId)
             && incoming().role == existing().role
             && incoming().verifiedTeacher == existing().verifiedTeacher
+            && incoming().isMinor == existing().isMinor
+            && incoming().guardianApproved == existing().guardianApproved
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'fullName', 'username', 'usernameLower', 'avatarUrl', 'coverUrl', 'bio',
               'subjects', 'educationLevel', 'institution', 'preferredLanguages',
               'learningInterests', 'visibility', 'allowDirectMessagesFrom', 'discoverable',
-              'isMinor', 'guardianApproved', 'xp', 'streakDays', 'badgeCount',
+              'xp', 'streakDays', 'badgeCount',
               'certificateCount', 'usernameChangedAtMs', 'updatedAt'
             ])
           )
@@ -1517,6 +1554,7 @@ service cloud.firestore {
             && incoming().teacherVerificationStatus in ['none', 'pending']
             && incoming().canCreateClassrooms == false
             && incoming().canStartLiveClasses == false
+            && incoming().guardianApproved == false
           )
         );
       allow update: if isValidId(userId)
@@ -1531,11 +1569,13 @@ service cloud.firestore {
             && incoming().verifiedTeacher == existing().verifiedTeacher
             && incoming().canCreateClassrooms == existing().canCreateClassrooms
             && incoming().canStartLiveClasses == existing().canStartLiveClasses
+            && incoming().ageGroup == existing().ageGroup
+            && incoming().guardianApproved == existing().guardianApproved
             && incoming().teacherVerificationStatus in [existing().teacherVerificationStatus, 'pending']
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'teacherVerificationStatus', 'institutionName', 'teacherNote',
-              'canSendDirectMessages', 'canJoinPublicCommunities', 'ageGroup',
-              'guardianApproved', 'quietHoursEnabled', 'quietHoursStart',
+              'canSendDirectMessages', 'canJoinPublicCommunities',
+              'quietHoursEnabled', 'quietHoursStart',
               'quietHoursEnd', 'notifPrefsJson', 'updatedAt'
             ])
           )
@@ -1973,7 +2013,16 @@ service cloud.firestore {
         && isValidConvMember(incoming())
         && incoming().joinedAt == request.time
         && incoming().updatedAt == request.time
-        && (incoming().userId == request.auth.uid || isConversationAdmin(incoming().conversationId));
+        && (
+          isAdmin()
+          || isConversationAdmin(incoming().conversationId)
+          || isConversationAdminAfter(incoming().conversationId)
+          || (
+            incoming().userId == request.auth.uid
+            && incoming().role == 'member'
+            && (isConversationMember(incoming().conversationId) || isConversationMemberAfter(incoming().conversationId))
+          )
+        );
       allow update: if isValidId(memberDocId)
         && isSignedIn()
         && isValidConvMember(incoming())
@@ -2133,7 +2182,9 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
       }
 
-      allow get: if isValidId(groupId) && isSignedIn();
+      allow get: if isValidId(groupId)
+        && isSignedIn()
+        && (resource.data.isPrivate == false || resource.data.ownerId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.isPrivate == false || resource.data.ownerId == request.auth.uid || isAdmin()) && request.query.limit <= 60;
       allow create: if isValidId(groupId)
         && isSignedIn()
@@ -2177,8 +2228,27 @@ service cloud.firestore {
           && data.joinedAt is timestamp;
       }
 
-      allow get: if isValidId(memberDocId) && isSignedIn();
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.groupId is string) && request.query.limit <= 100;
+      allow get: if isValidId(memberDocId)
+        && isSignedIn()
+        && (
+          resource.data.userId == request.auth.uid
+          || isAdmin()
+          || get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.isPrivate == false
+          || get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.ownerId == request.auth.uid
+        );
+      allow list: if isSignedIn()
+        && (
+          resource.data.userId == request.auth.uid
+          || isAdmin()
+          || (
+            resource.data.groupId is string
+            && (
+              get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.isPrivate == false
+              || get(/databases/$(database)/documents/groups/$(resource.data.groupId)).data.ownerId == request.auth.uid
+            )
+          )
+        )
+        && request.query.limit <= 100;
       allow create: if isValidId(memberDocId)
         && isSignedIn()
         && isValidGroupMember(incoming())
@@ -2239,7 +2309,9 @@ service cloud.firestore {
           && data.updatedAt is timestamp;
       }
 
-      allow get: if isValidId(communityId) && isSignedIn();
+      allow get: if isValidId(communityId)
+        && isSignedIn()
+        && (resource.data.isPrivate == false || resource.data.ownerId == request.auth.uid || isAdmin());
       allow list: if isSignedIn() && (resource.data.isPrivate == false || resource.data.ownerId == request.auth.uid || isAdmin()) && request.query.limit <= 60;
       allow create: if isValidId(communityId)
         && isSignedIn()
@@ -2944,6 +3016,7 @@ service cloud.firestore {
           || (
             existing().status == 'open'
             && incoming().submissionsJson.matches('^\\[.*\\]$')
+            && incoming().submissionsJson.size() >= existing().submissionsJson.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'submissionsJson', 'updatedAt'
             ])
@@ -3019,6 +3092,7 @@ service cloud.firestore {
           || (
             incoming().verifiedByTeacher == existing().verifiedByTeacher
             && incoming().verifiedReplyId == existing().verifiedReplyId
+            && incoming().repliesJson.size() >= existing().repliesJson.size()
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'repliesJson', 'upvoterIds', 'updatedAt'
             ])

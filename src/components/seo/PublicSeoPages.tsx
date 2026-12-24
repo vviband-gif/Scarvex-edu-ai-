@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,6 +18,7 @@ import {
   type SeoPageConfig,
 } from '../../lib/seoConfig';
 import { useSeoHead } from '../../hooks/useSeoHead';
+import { BRAND_CONFIG } from '../../lib/brand';
 
 interface PublicSeoPagesProps {
   pathname: string;
@@ -60,7 +61,8 @@ const FOOTER_LINK_GROUPS = [
       { path: '/about', label: 'About SCARVEX' },
       { path: '/contact', label: 'Contact' },
       { path: '/privacy-policy', label: 'Privacy Policy' },
-      { path: '/terms', label: 'Terms of Service' },
+      { path: '/terms', label: 'Terms & Conditions' },
+      { path: '/refund-policy', label: 'Refund & Cancellation' },
     ],
   },
 ];
@@ -122,6 +124,7 @@ export function PublicSeoFooterLinks({
     { path: '/contact', label: 'Contact' },
     { path: '/privacy-policy', label: 'Privacy Policy' },
     { path: '/terms', label: 'Terms' },
+    { path: '/refund-policy', label: 'Refund Policy' },
   ];
 
   return (
@@ -152,6 +155,16 @@ export function PublicSeoPages({
   const resolved = resolveSeoRoute(pathname);
   const page: SeoPageConfig | undefined = resolved.page;
   const article: SeoBlogArticle | undefined = resolved.article;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hash) return;
+    const id = window.location.hash.slice(1);
+    if (!id) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
 
   return (
     <div className="min-h-dvh w-full bg-[#000000] text-[#FFFFFF] flex flex-col">
@@ -472,6 +485,68 @@ export function PublicSeoPages({
                 </a>
               </section>
             )}
+            {/* Grievance Officer Section (#grievance) inside /privacy-policy */}
+            {page.id === 'privacy-policy' && (
+              <section
+                id="grievance"
+                aria-labelledby="grievance-heading"
+                className="p-6 rounded-2xl bg-[#111111] border border-[#52525B] space-y-4 scroll-mt-24"
+              >
+                <div className="space-y-1">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#A1A1AA]">
+                    IT Rules, 2021 · Consumer Protection (E-Commerce) Rules, 2020 · DPDP Act, 2023
+                  </p>
+                  <h2 id="grievance-heading" className="font-display text-xl font-semibold text-[#FFFFFF]">
+                    Grievance Officer
+                  </h2>
+                  <p className="text-xs text-[#A1A1AA] leading-relaxed">
+                    Bracketed placeholder items must be replaced with verified operator details prior to commercial launch.
+                  </p>
+                </div>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                  <div className="rounded-xl border border-[#292929] bg-[#000000] p-3.5">
+                    <dt className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Name</dt>
+                    <dd className="mt-1 font-medium text-[#FFFFFF]">
+                      {BRAND_CONFIG.grievanceOfficerNamePlaceholder}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#292929] bg-[#000000] p-3.5">
+                    <dt className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Email</dt>
+                    <dd className="mt-1 font-medium text-[#FFFFFF]">
+                      {BRAND_CONFIG.grievanceOfficerEmailPlaceholder}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#292929] bg-[#000000] p-3.5">
+                    <dt className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Phone</dt>
+                    <dd className="mt-1 font-medium text-[#FFFFFF]">
+                      {BRAND_CONFIG.grievanceOfficerPhonePlaceholder}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#292929] bg-[#000000] p-3.5">
+                    <dt className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Address</dt>
+                    <dd className="mt-1 font-medium text-[#FFFFFF]">
+                      {BRAND_CONFIG.registeredAddressPlaceholder}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#292929] bg-[#000000] p-3.5">
+                    <dt className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Working Hours</dt>
+                    <dd className="mt-1 text-xs leading-relaxed text-[#E4E4E7]">
+                      {BRAND_CONFIG.grievanceWorkingHours}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#292929] bg-[#000000] p-3.5">
+                    <dt className="text-[11px] uppercase tracking-wider text-[#A1A1AA]">Response SLA</dt>
+                    <dd className="mt-1 text-xs leading-relaxed text-[#E4E4E7]">
+                      {BRAND_CONFIG.grievanceResponseSla}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="text-xs text-[#A1A1AA] leading-relaxed">
+                  Signed-in users and guardians may also file tracked grievance tickets directly inside the app via{' '}
+                  <strong className="text-[#FFFFFF]">Legal &amp; Privacy Center → Grievance Redressal</strong>.
+                </p>
+              </section>
+            )}
           </div>
         ) : null}
 
@@ -545,27 +620,40 @@ export function PublicSeoPages({
             ))}
           </div>
 
-          <div className="pt-6 border-t border-[#292929] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#A1A1AA]">
-            <p>
-              Developed by <strong className="text-[#FFFFFF]">Vignesh</strong> · SCARVEX LABS
-            </p>
-            <div className="flex items-center gap-4">
-              <a
-                href="https://www.instagram.com/scarvex.labs/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[#FFFFFF] transition-colors"
-              >
-                @scarvex.labs
-              </a>
-              <a
-                href="https://www.instagram.com/vigneshfx08/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-[#FFFFFF] transition-colors"
-              >
-                @vigneshfx08
-              </a>
+          <div className="pt-6 border-t border-[#292929] flex flex-col gap-3 text-xs text-[#A1A1AA]">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2">
+              <p className="text-center sm:text-left">
+                <strong className="text-[#FFFFFF]">{BRAND_CONFIG.brandName}</strong> ({BRAND_CONFIG.productName}) · Developed by{' '}
+                <strong className="text-[#FFFFFF]">{BRAND_CONFIG.founderName}</strong>
+              </p>
+              <div className="flex items-center gap-4">
+                <a
+                  href="/privacy-policy#grievance"
+                  className="hover:text-[#FFFFFF] transition-colors"
+                >
+                  Grievance Officer
+                </a>
+                <a
+                  href="https://www.instagram.com/scarvex.labs/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#FFFFFF] transition-colors"
+                >
+                  @scarvex.labs
+                </a>
+                <a
+                  href="https://www.instagram.com/vigneshfx08/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#FFFFFF] transition-colors"
+                >
+                  @vigneshfx08
+                </a>
+              </div>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#A1A1AA]">
+              <span>Contact Email: {BRAND_CONFIG.contactEmailPlaceholder}</span>
+              <span>Business Address: {BRAND_CONFIG.registeredAddressPlaceholder}</span>
             </div>
           </div>
         </div>

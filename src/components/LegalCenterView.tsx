@@ -103,6 +103,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
   const [reqType, setReqType] = useState<PrivacyRequestType>('data_deletion');
   const [reqSubject, setReqSubject] = useState('');
   const [reqDetails, setReqDetails] = useState('');
+  const [reqConsent, setReqConsent] = useState(false);
   const [reqError, setReqError] = useState<string | null>(null);
   const [reqSubmitting, setReqSubmitting] = useState(false);
 
@@ -122,6 +123,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
   const [grievanceSubject, setGrievanceSubject] = useState('');
   const [grievanceDetails, setGrievanceDetails] = useState('');
   const [grievanceEmail, setGrievanceEmail] = useState(user?.email || '');
+  const [grievanceConsent, setGrievanceConsent] = useState(false);
   const [grievanceError, setGrievanceError] = useState<string | null>(null);
   const [grievanceSubmitting, setGrievanceSubmitting] = useState(false);
 
@@ -174,6 +176,10 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
   const handleSubmitDataRequest = async (e: React.FormEvent) => {
     e.preventDefault();
     setReqError(null);
+    if (!reqConsent) {
+      setReqError('Please agree to the Privacy Policy and Terms & Conditions before submitting.');
+      return;
+    }
     setReqSubmitting(true);
     try {
       await submitPrivacyRequest({
@@ -187,6 +193,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       });
       setReqSubject('');
       setReqDetails('');
+      setReqConsent(false);
     } catch (err) {
       setReqError(err instanceof Error ? err.message : 'Unable to submit request.');
     } finally {
@@ -245,6 +252,10 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       setGrievanceError('Please describe your concern (at least 10 characters).');
       return;
     }
+    if (!grievanceConsent) {
+      setGrievanceError('Please agree to the Privacy Policy and Terms & Conditions before submitting.');
+      return;
+    }
     setGrievanceSubmitting(true);
     try {
       await submitPrivacyRequest({
@@ -255,6 +266,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       });
       setGrievanceSubject('');
       setGrievanceDetails('');
+      setGrievanceConsent(false);
     } catch (err) {
       setGrievanceError(err instanceof Error ? err.message : 'Failed to lodge grievance.');
     } finally {
@@ -365,7 +377,7 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
       >
         {(
           [
-            { id: 'policies', label: 'All Policies (14)', icon: Scale },
+            { id: 'policies', label: `All Policies (${orderedLegalDocuments.length})`, icon: Scale },
             { id: 'privacy_cookies', label: 'Privacy & Cookies', icon: Cookie },
             { id: 'child_safety', label: 'Child & Student Safety', icon: Baby },
             {
@@ -696,6 +708,26 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   maxLength={2500}
                   className="w-full rounded-lg border border-[#292929] bg-black px-3 py-2 text-xs text-white placeholder-[#808080] focus:border-[#FFFFFF] focus:outline-none"
                 />
+
+                <label className="flex items-start gap-2 text-[11px] text-[#D0D0D0] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={reqConsent}
+                    onChange={(e) => setReqConsent(e.target.checked)}
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#FFFFFF]"
+                  />
+                  <span className="leading-snug">
+                    I agree to the{' '}
+                    <a href="/privacy-policy" className="text-white underline hover:opacity-80">
+                      Privacy Policy
+                    </a>{' '}
+                    and{' '}
+                    <a href="/terms" className="text-white underline hover:opacity-80">
+                      Terms &amp; Conditions
+                    </a>
+                    , and consent to SCARVEX LABS contacting me regarding my account or inquiry.
+                  </span>
+                </label>
 
                 {reqError && <p className="text-xs text-[#D0D0D0]">{reqError}</p>}
 
@@ -1101,6 +1133,26 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                   />
                 </div>
 
+                <label className="flex items-start gap-2 text-[11px] text-[#D0D0D0] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={grievanceConsent}
+                    onChange={(e) => setGrievanceConsent(e.target.checked)}
+                    className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#FFFFFF]"
+                  />
+                  <span className="leading-snug">
+                    I agree to the{' '}
+                    <a href="/privacy-policy" className="text-white underline hover:opacity-80">
+                      Privacy Policy
+                    </a>{' '}
+                    and{' '}
+                    <a href="/terms" className="text-white underline hover:opacity-80">
+                      Terms &amp; Conditions
+                    </a>
+                    , and consent to SCARVEX LABS contacting me regarding my account or inquiry.
+                  </span>
+                </label>
+
                 {grievanceError && <p className="text-xs text-[#D0D0D0]">{grievanceError}</p>}
 
                 <button
@@ -1133,6 +1185,15 @@ export const LegalCenterView: React.FC<LegalCenterViewProps> = ({
                 </p>
                 <p>
                   <strong className="text-white">Grievance Email: </strong>[GRIEVANCE_OFFICER_EMAIL]
+                </p>
+                <p>
+                  <strong className="text-white">Grievance Phone: </strong>[GRIEVANCE_OFFICER_PHONE]
+                </p>
+                <p>
+                  <strong className="text-white">Working Hours: </strong>Monday to Friday, 10:00 AM – 6:00 PM IST (excluding Indian public holidays)
+                </p>
+                <p>
+                  <strong className="text-white">Response SLA: </strong>Acknowledgement within 48 hours; resolution within 15 days (IT Rules) / 30 days (DPDP Rules)
                 </p>
                 <p>
                   <strong className="text-white">Privacy Contact: </strong>[PRIVACY_CONTACT_EMAIL]

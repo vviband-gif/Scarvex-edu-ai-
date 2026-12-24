@@ -344,7 +344,7 @@ export async function ensureConnectProfileAndPermissions(params: {
         canSendDirectMessages: !isMinor || params.guardianApproved,
         canJoinPublicCommunities: !isMinor || params.guardianApproved,
         ageGroup: params.ageGroup,
-        guardianApproved: params.guardianApproved,
+        guardianApproved: params.isAdmin ? true : false,
         quietHoursEnabled: false,
         quietHoursStart: '22:00',
         quietHoursEnd: '07:00',
@@ -434,7 +434,7 @@ export async function ensureConnectProfileAndPermissions(params: {
         role: permissions.role,
         verifiedTeacher: permissions.verifiedTeacher,
         isMinor,
-        guardianApproved: params.guardianApproved,
+        guardianApproved: params.isAdmin ? true : false,
         xp: Math.max(0, Math.round(params.xp || 0)),
         streakDays: Math.max(0, Math.round(params.streakDays || 0)),
         badgeCount: Math.max(0, Math.round(params.badgeCount || 0)),
@@ -563,8 +563,6 @@ export async function updateUserPermissionsSelf(
     teacherNote: string;
     canSendDirectMessages: boolean;
     canJoinPublicCommunities: boolean;
-    ageGroup: ConnectAgeGroup;
-    guardianApproved: boolean;
     quietHoursEnabled: boolean;
     quietHoursStart: string;
     quietHoursEnd: string;
@@ -577,8 +575,6 @@ export async function updateUserPermissionsSelf(
   if (patch.teacherNote !== undefined) payload.teacherNote = patch.teacherNote.trim().slice(0, 400);
   if (patch.canSendDirectMessages !== undefined) payload.canSendDirectMessages = patch.canSendDirectMessages;
   if (patch.canJoinPublicCommunities !== undefined) payload.canJoinPublicCommunities = patch.canJoinPublicCommunities;
-  if (patch.ageGroup) payload.ageGroup = patch.ageGroup;
-  if (patch.guardianApproved !== undefined) payload.guardianApproved = patch.guardianApproved;
   if (patch.quietHoursEnabled !== undefined) payload.quietHoursEnabled = patch.quietHoursEnabled;
   if (patch.quietHoursStart !== undefined) payload.quietHoursStart = patch.quietHoursStart.slice(0, 8);
   if (patch.quietHoursEnd !== undefined) payload.quietHoursEnd = patch.quietHoursEnd.slice(0, 8);

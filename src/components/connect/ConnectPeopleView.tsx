@@ -63,6 +63,7 @@ export const ConnectPeopleView: React.FC<ConnectPeopleViewProps> = ({
   const [reportTarget, setReportTarget] = useState<ConnectUserProfile | null>(null);
   const [reportReason, setReportReason] = useState('Harassment or inappropriate behavior');
   const [reportDetails, setReportDetails] = useState('');
+  const [reportConsent, setReportConsent] = useState(false);
   const [busyUid, setBusyUid] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
@@ -197,6 +198,13 @@ export const ConnectPeopleView: React.FC<ConnectPeopleViewProps> = ({
   const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reportTarget) return;
+    if (!reportConsent) {
+      setFeedback({
+        kind: 'err',
+        text: 'Please agree to the Privacy Policy and Terms & Conditions before submitting.',
+      });
+      return;
+    }
     setBusyUid(reportTarget.userId);
     try {
       await submitSafetyReport({
@@ -210,6 +218,7 @@ export const ConnectPeopleView: React.FC<ConnectPeopleViewProps> = ({
       setFeedback({ kind: 'ok', text: 'Safety report submitted to SCARVEX moderators.' });
       setReportTarget(null);
       setReportDetails('');
+      setReportConsent(false);
     } catch (err) {
       setFeedback({ kind: 'err', text: err instanceof Error ? err.message : 'Failed to submit report.' });
     } finally {
@@ -657,6 +666,25 @@ export const ConnectPeopleView: React.FC<ConnectPeopleViewProps> = ({
                 className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#111111] px-3 py-2 text-xs text-white placeholder:text-[#A1A1AA] focus:border-[#FFFFFF] focus:outline-none"
               />
             </div>
+            <label className="flex items-start gap-2 text-[11px] text-[#D0D0D0] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={reportConsent}
+                onChange={(e) => setReportConsent(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#FFFFFF]"
+              />
+              <span className="leading-snug">
+                I agree to the{' '}
+                <a href="/privacy-policy" className="text-white underline hover:opacity-80">
+                  Privacy Policy
+                </a>{' '}
+                and{' '}
+                <a href="/terms" className="text-white underline hover:opacity-80">
+                  Terms &amp; Conditions
+                </a>
+                , and consent to SCARVEX LABS contacting me regarding my account or inquiry.
+              </span>
+            </label>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

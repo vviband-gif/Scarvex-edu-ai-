@@ -42,7 +42,8 @@ export type PublicSeoPageId =
   | 'contact'
   | 'blog'
   | 'privacy-policy'
-  | 'terms';
+  | 'terms'
+  | 'refund-policy';
 
 export interface SeoSectionBlock {
   heading: string;
@@ -785,82 +786,166 @@ export const SEO_PAGES: Record<PublicSeoPageId, SeoPageConfig> = {
     label: 'Privacy Policy',
     title: 'Privacy Policy | SCARVEX EDU AI',
     description:
-      'Read the SCARVEX EDU AI privacy policy covering essential storage, opt-in analytics, minor account protections, and student data controls.',
-    keywords: ['SCARVEX EDU AI privacy policy', 'student data privacy'],
+      'Read the SCARVEX EDU AI privacy policy covering data collected, storage, third-party processors, retention, deletion requests, and Grievance Officer contact details under Indian law.',
+    keywords: ['SCARVEX EDU AI privacy policy', 'student data privacy', 'DPDP Act 2023'],
     priority: '0.4',
     changefreq: 'yearly',
     h1: 'Privacy Policy',
     subtitle:
-      'How SCARVEX EDU AI protects account data, student privacy, cookie choices, and under-18 learner safety.',
+      'How SCARVEX LABS (SCARVEX EDU AI) collects, stores, protects, and deletes personal data in alignment with India’s IT Act, 2000 and DPDP Act, 2023.',
     breadcrumbLabel: 'Privacy Policy',
     sections: [
       {
-        heading: '1. Data Minimization & Essential Storage',
+        heading: '1. Data We Collect & Why (Data Minimization)',
         body: [
-          'SCARVEX EDU AI uses essential browser storage and authenticated database records strictly to run login security, saved study progress, notes, flashcards, and offline caching.',
+          'SCARVEX EDU AI collects only the minimum personal data strictly needed to deliver the study features you choose to use:',
+        ],
+        bullets: [
+          'Account details: display name, email address, authentication UID, and optional phone verification status (if configured).',
+          'Age verification: date of birth is evaluated on the server to identify under-18 learners; only birth year, birth month, and eligibility status are stored.',
+          'Study records: notes, flashcards, quiz scores, study planner tasks, 3D lab reports, progress XP, badges, and certificates.',
+          'User-submitted content: PDFs, audio, images, or prompts you upload for tutoring or study tools.',
+          'Technical & consent records: browser viewport class, cookie preferences, immutable consent timestamps, and redacted security logs.',
         ],
       },
       {
-        heading: '2. Optional Analytics & Consent',
+        heading: '2. How Data Is Stored & Protected',
         body: [
-          'Optional analytics remain strictly off by default and load only if an adult user explicitly opts in via the Privacy & Cookie Preferences banner. Behavioral analytics stay disabled for minor (under-18) accounts.',
+          'Cloud data is transmitted over HTTPS/TLS and stored in Google Cloud Firestore under default-deny, owner-isolated security rules. Offline study caches stay locally on your device. Private AI and server API keys remain strictly server-side and are never shipped to the browser.',
         ],
       },
       {
-        heading: '3. Private Content & Search Engine Protection',
+        heading: '3. Third-Party Processors',
         body: [
-          'Authenticated dashboards, student files, admin controls, API endpoints, and individual certificate verification pages are excluded from search engine indexing.',
+          'We do not sell student personal data or run third-party advertising networks or session-replay trackers. Core service providers include:',
+        ],
+        bullets: [
+          'Google Gemini API (server-side AI tutoring and study generation from prompts you submit).',
+          'Firebase Authentication (account sign-in, session tokens, email verification, and password resets).',
+          'Google Cloud Firestore (isolated cloud database storage).',
+          'Google Cloud Run (application hosting, HTTPS delivery, and server security controls).',
+          'Optional Google Analytics 4 (loads only after explicit adult opt-in when configured; permanently disabled for under-18 accounts).',
+          'Optional SMS OTP Gateway (inactive until configured by the operator).',
         ],
       },
       {
-        heading: '4. User Rights & Data Deletion',
+        heading: '4. Cookies, Optional Analytics & Minor Protections',
         body: [
-          'Registered users can review legal documents, manage cookie preferences, export personal records, withdraw consent, or submit deletion and grievance requests from the in-app Legal Center.',
+          'Essential storage runs login security and offline flashcards. Non-essential preference and analytics storage remain OFF until you give explicit opt-in consent via the cookie banner. Accounts under 18 require verifiable parent/guardian consent, default leaderboards to private, and never load behavioral analytics.',
+        ],
+      },
+      {
+        heading: '5. Retention & How to Request Deletion',
+        body: [
+          'Active account and study records are kept while your account remains active. Encrypted backups rotate automatically (typically 30–60 days). Consent logs, grievance tickets, and security incident records are retained only as required for legal accountability.',
+          'You can export a JSON copy of your records, withdraw consent, deactivate your account, or submit a permanent deletion request inside the app (Legal & Privacy Center → Privacy & Cookies) or by emailing [PRIVACY_CONTACT_EMAIL]. Active records are scheduled for erasure within 15 to 30 days of identity verification.',
+        ],
+      },
+      {
+        heading: '6. Statutory Notice (India DPDP Act, 2023)',
+        body: [
+          'Under notified rules, substantive processing obligations of India’s Digital Personal Data Protection Act, 2023 (including certain parental-consent and Data Principal rights provisions) are scheduled to commence on 13 May 2027. SCARVEX EDU AI adopts privacy-by-design controls ahead of that date.',
         ],
       },
     ],
-    relatedPaths: ['/terms', '/contact', '/faq'],
+    relatedPaths: ['/terms', '/refund-policy', '/contact', '/faq'],
   },
   terms: {
     id: 'terms',
     path: '/terms',
     label: 'Terms of Service',
-    title: 'Terms of Service | SCARVEX EDU AI',
+    title: 'Terms & Conditions | SCARVEX EDU AI',
     description:
-      'Review the SCARVEX EDU AI Terms of Service covering account responsibilities, acceptable educational use, AI output disclaimers, and platform safety.',
-    keywords: ['SCARVEX EDU AI terms of service', 'SCARVEX terms'],
+      'Review the SCARVEX EDU AI Terms & Conditions covering acceptable use, accounts, AI-generated educational disclaimers, certificates/badges, intellectual property, and governing law (India).',
+    keywords: ['SCARVEX EDU AI terms', 'SCARVEX terms and conditions'],
     priority: '0.4',
     changefreq: 'yearly',
-    h1: 'Terms of Service',
-    subtitle: 'Clear expectations for responsible, safe use of the SCARVEX EDU AI platform.',
-    breadcrumbLabel: 'Terms of Service',
+    h1: 'Terms & Conditions',
+    subtitle:
+      'Rules, disclaimers, and rights governing your use of SCARVEX EDU AI (SCARVEX LABS) under Indian law.',
+    breadcrumbLabel: 'Terms & Conditions',
     sections: [
       {
-        heading: '1. Educational Purpose & Responsible Use',
+        heading: '1. Acceptance & Acceptable Use',
         body: [
-          'SCARVEX EDU AI is provided as an educational productivity and learning support platform. Users must follow applicable school, academic integrity, and local laws when using AI tutoring, coding, or classroom tools.',
+          'By creating an account or using SCARVEX EDU AI, operated by [LEGAL_ENTITY_NAME] under SCARVEX LABS, you agree to use the platform lawfully for educational and academic purposes. You must not harass others, upload unlawful or pirated content, attempt unauthorized access, manipulate XP/leaderboards, or bypass security or parental-consent controls.',
         ],
       },
       {
-        heading: '2. AI Output Accuracy Disclaimer',
+        heading: '2. Accounts, Eligibility & Minor Safety',
         body: [
-          'AI-generated explanations, summaries, quizzes, and feedback are assistive aids and may contain inaccuracies. Users should verify critical academic or examination information against authoritative coursework and educators.',
+          'Provide accurate registration details and keep your credentials confidential. Under India’s DPDP Act, 2023, learners under 18 require verifiable parent or legal guardian consent before unrestricted processing is enabled.',
         ],
       },
       {
-        heading: '3. Accounts & Security',
+        heading: '3. AI-Generated Educational Content Disclaimer',
         body: [
-          'Users are responsible for maintaining the confidentiality of their login credentials and must not attempt unauthorized access to admin controls, API endpoints, or other users’ study data.',
+          'SCARVEX EDU AI uses artificial intelligence to assist learning. AI-generated explanations, summaries, quizzes, code hints, and paper reviews may occasionally be inaccurate or incomplete. Always verify important information with official textbooks, syllabi, and teachers. AI tools support learning and do not replace educators or guarantee exam scores.',
         ],
       },
       {
-        heading: '4. Intellectual Property & Brand Attribution',
+        heading: '4. Certificates, Badges & XP',
         body: [
-          'SCARVEX EDU AI and SCARVEX LABS are created by Vignesh. User-authored notes and uploaded study materials remain the user’s responsibility.',
+          'Digital badges, XP streaks, and Master Achievement Certificates recognize learning activity completed inside SCARVEX EDU AI. They are platform-issued achievement credentials and are NOT government-accredited degrees, university transcripts, or formal academic diplomas. Forging or manipulating progress metrics may result in revocation or account suspension.',
+        ],
+      },
+      {
+        heading: '5. Intellectual Property',
+        body: [
+          'Platform software, UI design, workflows, badge artwork, certificate templates, logos, and the SCARVEX / SCARVEX LABS / SCARVEX EDU AI names belong to [LEGAL_ENTITY_NAME] / SCARVEX LABS or its licensors under the Indian Copyright Act, 1957 and Trade Marks Act, 1999. You retain ownership of the original notes and study materials you author or lawfully upload.',
+        ],
+      },
+      {
+        heading: '6. Governing Law & Disputes (India)',
+        body: [
+          'These Terms are governed by the laws of the Republic of India, including the Information Technology Act, 2000 and Consumer Protection Act, 2019. Subject to mandatory consumer forums, disputes fall under the jurisdiction of courts at [JURISDICTION_CITY_STATE_INDIA]. Before formal proceedings, please contact our Grievance Officer listed on /privacy-policy#grievance.',
         ],
       },
     ],
-    relatedPaths: ['/privacy-policy', '/contact', '/about'],
+    relatedPaths: ['/privacy-policy', '/refund-policy', '/contact', '/about'],
+  },
+  'refund-policy': {
+    id: 'refund-policy',
+    path: '/refund-policy',
+    label: 'Refund & Cancellation',
+    title: 'Refund & Cancellation Policy | SCARVEX EDU AI',
+    description:
+      'SCARVEX EDU AI is currently free to use. Review our clear refund and cancellation policy covering any future paid plans, subscriptions, or digital purchases.',
+    keywords: ['SCARVEX EDU AI refund policy', 'cancellation policy', 'Consumer Protection Act 2019'],
+    priority: '0.4',
+    changefreq: 'yearly',
+    h1: 'Refund & Cancellation Policy',
+    subtitle:
+      'SCARVEX EDU AI is currently free for all learners. This policy explains our current status and how refunds and cancellations will work if paid plans are introduced later.',
+    breadcrumbLabel: 'Refund & Cancellation',
+    sections: [
+      {
+        heading: '1. Current Status: Free Platform',
+        body: [
+          'SCARVEX EDU AI (operated by SCARVEX LABS / [LEGAL_ENTITY_NAME]) is currently offered free of charge. No credit card, UPI, wallet, or subscription payment is collected from students, parents, or educators for access to the current web app.',
+          'Because no payments are currently charged, there are no active paid subscriptions, auto-renewals, or pending refund obligations today.',
+        ],
+      },
+      {
+        heading: '2. If Paid Plans or Purchases Are Introduced Later',
+        body: [
+          'Should SCARVEX LABS introduce optional paid subscriptions, institutional licenses, or one-time digital add-ons in the future, clear pricing (inclusive of applicable GST), renewal terms, and a pre-payment summary will be displayed prior to checkout in compliance with the Consumer Protection Act, 2019 and Consumer Protection (E-Commerce) Rules, 2020.',
+        ],
+        bullets: [
+          'No hidden charges or automatic upgrades from free accounts without explicit affirmative payment authorization.',
+          'Cancellation: Users may cancel recurring subscriptions anytime from account billing settings prior to the next billing cycle to prevent future renewal charges; access continues through the end of the paid period.',
+          'Duplicate or failed-debit charges: Verified accidental double charges or debits without plan activation will be refunded in full to the original payment method within 7 to 10 business days.',
+          'Refund window for new purchases: Any future paid plan will publish an explicit refund eligibility window (at least 7 days from initial purchase unless clearly disclosed otherwise before checkout for instant consumables or custom institutional agreements).',
+        ],
+      },
+      {
+        heading: '3. How to Request Billing Support or File a Grievance',
+        body: [
+          'If you ever believe an unauthorized or erroneous charge has been made in the name of SCARVEX EDU AI or SCARVEX LABS, do not share card PINs or OTPs. Report it immediately to [SUPPORT_EMAIL] or our Grievance Officer at /privacy-policy#grievance with your transaction reference and date.',
+        ],
+      },
+    ],
+    relatedPaths: ['/privacy-policy', '/terms', '/contact', '/about'],
   },
 };
 

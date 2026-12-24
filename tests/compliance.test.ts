@@ -71,6 +71,7 @@ test('Legal & Privacy Centre includes all 14 documents and honest DPDP 13 May 20
     'contact_grievance',
     'copyright_ip',
     'account_deactivation',
+    'refund_policy',
   ];
 
   for (const id of requiredIds) {
@@ -95,10 +96,21 @@ test('StudyContext defaults public leaderboard opt-in to false (private by defau
   assert.equal(src.includes('if (prof.privacyLeaderboardOptIn !== true) return;'), true);
 });
 
-test('CookieConsentBanner avoids misleading Accept Selected button label', () => {
+test('CookieConsentBanner renders explicit Reject all, Preferences, and Accept all buttons', () => {
   const src = fs.readFileSync(path.join(rootDir, 'src/components/CookieConsentBanner.tsx'), 'utf8');
   assert.equal(src.includes('Accept Selected'), false);
-  assert.equal(src.includes('Accept Optional'), true);
+  assert.equal(src.includes('Reject all'), true);
+  assert.equal(src.includes('Preferences'), true);
+  assert.equal(src.includes('Accept all'), true);
+});
+
+test('ProfilePersonalizationPanel defaults public leaderboard opt-in to false (private by default)', () => {
+  const src = fs.readFileSync(
+    path.join(rootDir, 'src/components/nextgen/ProfilePersonalizationPanel.tsx'),
+    'utf8',
+  );
+  assert.equal(src.includes('privacyLeaderboardOptIn !== false'), false);
+  assert.equal(src.includes('privacyLeaderboardOptIn === true'), true);
 });
 
 test('AdminControlCenterView queries valid Firestore rule collections', () => {

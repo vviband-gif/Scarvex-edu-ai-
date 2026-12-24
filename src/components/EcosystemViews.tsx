@@ -2553,6 +2553,7 @@ function SettingsLegalCard({ onNavigate }: { onNavigate: (section: NavSection) =
             { id: 'data_retention', label: 'Data Retention' },
             { id: 'data_deletion', label: 'Data Deletion' },
             { id: 'third_party_services', label: 'Third-Party Services' },
+            { id: 'refund_policy', label: 'Refund & Cancellation' },
             { id: 'contact_grievance', label: 'Grievance Redressal' },
           ] as const
         ).map((doc) => (

@@ -227,7 +227,7 @@ export function AppShell({
   } = useStudy();
 
   const isVerifiedAdmin = Boolean(
-    user && !isGuest && user.email?.toLowerCase() === 'vviband@gmail.com',
+    user && !isGuest && user.emailVerified && user.email?.toLowerCase() === 'vviband@gmail.com',
   );
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);

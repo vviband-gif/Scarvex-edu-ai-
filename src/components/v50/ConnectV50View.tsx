@@ -90,7 +90,9 @@ const ROOM_OPTIONS = [
 export function ConnectV50View() {
   const { profile, user, isGuest } = useStudy();
   const displayName = profile?.displayName || user?.email?.split('@')[0] || 'Scholar';
-  const isAdmin = Boolean(user && !isGuest && user.email?.toLowerCase() === 'vviband@gmail.com');
+  const isAdmin = Boolean(
+    user && !isGuest && user.emailVerified && user.email?.toLowerCase() === 'vviband@gmail.com',
+  );
 
   const [tab, setTab] = useState<ConnectTab>('workspace');
   const [roomId, setRoomId] = useState('stem-core');

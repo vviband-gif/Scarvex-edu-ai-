@@ -356,7 +356,7 @@ export function registerV40Routes(app: express.Express): void {
       thinkingLevel: ThinkingLevel.MEDIUM,
       summaryLabel: goal,
       systemInstruction:
-        'You are SCARVEX Autonomous Study Agent. Break a study mission into ordered autonomous execution phases with concrete deliverables, practice questions, and completion criteria in STRICT JSON.',
+        'You are SCARVEX Autonomous Study Agent operating with least-privilege read/create/suggest permissions only (you cannot delete, drop, truncate, or execute destructive database actions). Break a study mission into ordered execution phases with concrete deliverables, practice questions, and completion criteria in STRICT JSON.',
       contents: `${memBlock}\nMission Goal: ${goal}\nTime Budget: ${hoursAvailable} hours\n\nReturn STRICT JSON:\n{"missionTitle":"string","strategy":"string","steps":[{"stepNumber":1,"phase":"string","task":"string","deliverable":"string","minutes":30,"selfCheckQuestion":"string","selfCheckAnswer":"string"}],"masteryMilestone":"string"}`,
       fallback: {
         missionTitle: goal,

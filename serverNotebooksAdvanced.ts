@@ -712,6 +712,7 @@ Sources:\n${contextXml}`,
       const ai = getAi();
 
       const prompt = `${agentInstruction}
+Least-privilege guardrail: You may only read, analyze, draft, and suggest study content. You have no delete, drop, or direct database write permissions.
 Language: ${language}
 ${goal ? `User Objective: ${goal}` : ''}
 Ground every claim in the notebook sources when present; never fabricate citations.

@@ -1046,6 +1046,14 @@ export const LegalProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
+      if (canSyncFirestore && user) {
+        return {
+          ok: false,
+          message:
+            'Cloud accounts require server-verified parent or guardian approval through the Guardian Consent Portal. Send an invitation link to your parent/guardian to complete verification.',
+        };
+      }
+
       const uid = activeUid || 'guest_local';
       const nowIso = new Date().toISOString();
       const updated: ParentalConsentState = {
@@ -1057,19 +1065,8 @@ export const LegalProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setActiveGuardianChallengeCode(null);
       persistLocalSnapshot(uid, { parental: updated });
 
-      if (canSyncFirestore && user) {
-        try {
-          await updateDoc(doc(db, 'users', user.uid, 'parental_consents', GUARDIAN_DOC_ID), {
-            status: 'verified',
-            updatedAt: serverTimestamp(),
-          });
-        } catch {
-          // Local verification preserved
-        }
-      }
-
-      setLegalFeedback('Parent/Guardian consent verified. Student safety controls remain active.');
-      return { ok: true, message: 'Parent/Guardian consent verified successfully.' };
+      setLegalFeedback('Local preview guardian declaration recorded. Cloud access requires server-verified guardian approval.');
+      return { ok: true, message: 'Local preview declaration completed.' };
     },
     [activeUid, canSyncFirestore, parentalConsent, persistLocalSnapshot, user],
   );

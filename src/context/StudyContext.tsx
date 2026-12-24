@@ -1242,7 +1242,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
         const pendingRole = consumePendingAccountRole();
         let loadedProfile: UserProfile;
         if (!userSnap.exists()) {
-          const initialRole: AccountRole = pendingRole?.accountRole ?? 'student';
+          const initialRole: AccountRole = 'student';
           loadedProfile = {
             userId: uid,
             displayName: fallbackName.slice(0, 100),
@@ -1301,7 +1301,7 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           const sameWeek = data.weekKey === currentWeek;
           const sameMonth = data.monthKey === currentMonth;
           const storedRole: AccountRole = data.accountRole === 'teacher' ? 'teacher' : 'student';
-          const effectiveRole: AccountRole = pendingRole?.accountRole ?? storedRole;
+          const effectiveRole: AccountRole = storedRole;
           const effectiveInstitution =
             pendingRole?.institutionName ||
             (typeof data.institutionName === 'string' ? data.institutionName : '');
@@ -2206,23 +2206,32 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (shouldSyncCloud && user) {
-        try {
-          await updateDoc(doc(db, 'users', user.uid), {
-            ...patch,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          if (isOfflineOrTransientError(err)) {
-            await queueCloudMutation({
-              uid: user.uid,
-              entityType: 'profile',
-              op: 'update',
-              pathSegments: ['users', user.uid],
-              payload: patch,
-              stampUpdatedAt: true,
+        const metaPatch: Record<string, string> = {};
+        if (meta?.institutionName !== undefined) {
+          metaPatch.institutionName = patch.institutionName || '';
+        }
+        if (meta?.subjectSpecialty !== undefined) {
+          metaPatch.subjectSpecialty = patch.subjectSpecialty || '';
+        }
+        if (Object.keys(metaPatch).length > 0) {
+          try {
+            await updateDoc(doc(db, 'users', user.uid), {
+              ...metaPatch,
+              updatedAt: serverTimestamp(),
             });
-          } else {
-            handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+          } catch (err) {
+            if (isOfflineOrTransientError(err)) {
+              await queueCloudMutation({
+                uid: user.uid,
+                entityType: 'profile',
+                op: 'update',
+                pathSegments: ['users', user.uid],
+                payload: metaPatch,
+                stampUpdatedAt: true,
+              });
+            } else {
+              handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
+            }
           }
         }
       }

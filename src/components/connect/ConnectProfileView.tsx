@@ -358,8 +358,6 @@ export function ConnectProfileView({
         discoverable: minorLocked ? false : discoverable,
         avatarUrl,
         coverUrl,
-        isMinor,
-        guardianApproved: guardianVerified,
         xp: studyProfile?.xp ?? connectProfile.xp,
         streakDays: studyProfile?.streakDays ?? connectProfile.streakDays,
         badgeCount: unlockedBadges.length,

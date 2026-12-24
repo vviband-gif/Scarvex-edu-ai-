@@ -109,7 +109,7 @@ function formatUptime(sec: number): string {
 export function AdminControlCenterView() {
   const { user, isGuest } = useStudy();
   const isVerifiedAdmin = Boolean(
-    user && !isGuest && user.email?.toLowerCase() === ADMIN_EMAIL,
+    user && !isGuest && user.emailVerified && user.email?.toLowerCase() === ADMIN_EMAIL,
   );
 
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);

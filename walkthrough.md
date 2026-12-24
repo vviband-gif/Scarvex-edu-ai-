@@ -1,8 +1,19 @@
 # Security Summary
 
-**Reviewed Files:** `server.ts`, `serverSecurity.ts`, `serverMusic.ts`, `serverNotebooks.ts`, `serverNotebooksAdvanced.ts`, `serverNextGen.ts`, `serverV21.ts`, `serverV22.ts`, `serverV30.ts`, `serverV40.ts`, `serverV50.ts`, `serverConnect.ts`, `serverAdmin.ts`, `serverCertificates.ts`, `firestore.rules`, `vite.config.ts`, `.gitignore`, `electron/main.cjs`, `electron/preload.cjs`, `.github/workflows/build-native.yml`, `src/components/CodingAssistantView.tsx`, `src/lib/safeUrl.ts`, `src/components/UserAvatar.tsx`, `src/components/notebooks/NotebookNotesAndResearchPanel.tsx`, `src/components/connect/ConnectPeopleView.tsx`, `src/components/connect/ConnectMessagingView.tsx`, `src/components/connect/ConnectProfileView.tsx`, `src/components/connect/ConnectLiveClassroomView.tsx`, `src/components/lab3d/Lab3DPracticalNotebookView.tsx`, `package.json`
+**Reviewed Files:** `server.ts`, `serverSecurity.ts`, `serverMusic.ts`, `serverNotebooks.ts`, `serverNotebooksAdvanced.ts`, `serverNextGen.ts`, `serverV21.ts`, `serverV22.ts`, `serverV30.ts`, `serverV40.ts`, `serverV50.ts`, `serverConnect.ts`, `serverAdmin.ts`, `serverCertificates.ts`, `firestore.rules`, `vite.config.ts`, `.gitignore`, `electron/main.cjs`, `electron/preload.cjs`, `.github/workflows/build-native.yml`, `src/lib/connectStore.ts`, `src/components/connect/ConnectProfileView.tsx`, `src/context/LegalContext.tsx`, `src/context/StudyContext.tsx`, `src/components/AppShell.tsx`, `src/components/v50/ConnectV50View.tsx`, `src/components/AdminControlCenterView.tsx`, `src/components/CodingAssistantView.tsx`, `src/lib/safeUrl.ts`, `src/components/UserAvatar.tsx`, `src/components/notebooks/NotebookNotesAndResearchPanel.tsx`, `src/components/connect/ConnectPeopleView.tsx`, `src/components/connect/ConnectMessagingView.tsx`, `src/components/connect/ConnectLiveClassroomView.tsx`, `src/components/lab3d/Lab3DPracticalNotebookView.tsx`, `package.json`
 
-**Issues Resolved:** All code-level security gaps identified during the 19-point audit across Express middleware, API endpoints, upload handling, sandboxed iframes, Electron IPC, build configs, and exported extension code have been fixed and verified. Remaining third-party advisories are 5 transitive dependency findings (`@grpc/grpc-js@1.9.16`, `glob@11.1.0`, `minimatch`) documented for future upstream/override updates.
+**Issues Resolved:** All code-level security gaps identified across the 6-point production hardening pass and earlier 19-point audit have been fixed, deployed, and verified. Remaining items require manual owner checks before broad launch (external git history secret scan, Firebase web API key HTTP-referrer restriction, production environment secrets, and periodic review of Firestore rules and 5 transitive dependency advisories).
+
+### 6-Point Hardening Audit Status
+
+| # | Check | Status | Summary |
+| --- | --- | --- | --- |
+| 1 | Delete test admin accounts | Fixed | No hardcoded, demo, or test admin accounts exist in runtime code, seeds, or migrations (only the owner email `vviband@gmail.com`). Client admin UI gates now also require `emailVerified`. |
+| 2 | Move API keys to server & flag exposed keys | Needs Manual Action | All private secrets live strictly in server `process.env` with zero secret hits in client code or `dist/`. No `.git` directory exists in this container, so external git history must be scanned manually. Flagged `firebase-applet-config.json` web API key for HTTP-referrer and API restrictions in Google Cloud Console. |
+| 3 | Never trust prices, amounts, or totals from browser | Fixed | No paid checkout, subscription, or billing endpoints exist. `POST /api/gamification/validate-xp` no longer clamps or trusts client `requestedXp` and instead computes awards from authoritative server constants (`XP_SERVER_AWARD`, badge allowlist, streak milestone allowlist). |
+| 4 | Prevent users picking or overwriting their own role | Fixed | Hardened `firestore.rules` and client stores to lock `accountRole`, `verifiedTeacher`, `guardianApproved`, `ageGroup`, `isMinor`, `parental_consents.status`, and `conversation_members` admin creation to admins/server paths. |
+| 5 | Remove delete access from AI agents | Fixed | Confirmed zero delete/drop/truncate tool declarations across AI integrations (read-only built-in search/URL tools only). Added explicit least-privilege guardrails to autonomous/notebook agent routes, required `confirmed: true` for admin destructive message removal, and extended `enforceConsentAccess` across all AI route prefixes. |
+| 6 | Enforce access policies (RLS / Firestore Rules) on every collection | Fixed | SCARVEX EDU AI uses Cloud Firestore (global default-deny `firestore.rules`, not SQL RLS). Tightened read/write rules across `groups`, `group_members`, `communities`, `conversation_members`, `v21_group_assignments`, `v21_forum_threads`, `users`, `user_profiles`, `user_permissions`, and `parental_consents`. Rules passed ESLint and deployed via `fax.DeployRules`. |
 
 ### Issues Resolved
 
@@ -153,3 +164,46 @@ $ curl -X OPTIONS /api/health -H "Origin: https://evil.example"
 $ curl /api/admin/overview
 {"error":"Authentication required for admin endpoints."} (HTTP 401)
 ```
+
+### 7. 6-Point Production Hardening Pass Verification
+- **Role & Consent Privilege Lock:** `firestore.rules` blocks non-admin writes to `accountRole`, `guardianApproved`, `ageGroup`, `isMinor`, self-verified `parental_consents.status`, and arbitrary `conversation_members` admin claims (preserving atomic creator-admin batch setup via `existsAfter`/`getAfter`). Client flows (`StudyContext.tsx`, `LegalContext.tsx`, `connectStore.ts`, `ConnectProfileView.tsx`) match these constraints, and admin UI gates (`AppShell.tsx`, `ConnectV50View.tsx`, `AdminControlCenterView.tsx`) check `user.emailVerified`.
+- **Private Group/Community Scoping & Non-Shrinking Guardrails:** Restricted `groups`, `group_members`, and `communities` reads so private join codes and membership lists are not exposed; added non-shrinking array guards to `v21_group_assignments` submissions and `v21_forum_threads` replies.
+- **Server-Side Amounts & AI Least-Privilege:** `POST /api/gamification/validate-xp` ignores client `requestedXp` and awards fixed server-defined values after Bearer token authentication. AI agent routes (`/api/v50/brain/run-agent`, `/api/notebooks/agent-run`, `/api/v40/ai/autonomous-agent`) carry explicit read/create/suggest-only guardrails, `/api/v50/connect/moderation` requires `confirmed: true` before destructive removal, and `enforceConsentAccess` spans `/api/ai`, `/api/notebooks`, `/api/lab`, `/api/music`, `/api/nextgen`, `/api/v21`, `/api/v22`, `/api/v30`, `/api/v40`, and `/api/v50`.
+- **Live HTTP Verification & Rules Deployment:**
+
+```text
+$ curl -s -o /dev/null -w "health:%{http_code}\n" http://127.0.0.1:3000/api/health
+health:200
+
+$ curl -s -w "\nhttp_code:%{http_code}\n" -X POST -H "Content-Type: application/json" \
+  -d '{"userId":"test_user_1","actionType":"quiz_complete","requestedXp":99999}' \
+  http://127.0.0.1:3000/api/gamification/validate-xp
+{"valid":false,"error":"Authentication required to validate XP awards."}
+http_code:401
+
+$ curl -s -o /dev/null -w "admin_overview_unauth:%{http_code}\n" http://127.0.0.1:3000/api/admin/overview
+admin_overview_unauth:401
+
+$ curl -s -o /dev/null -w "cors_evil_origin:%{http_code}\n" -X OPTIONS \
+  -H "Origin: https://evil.example" -H "Access-Control-Request-Method: GET" \
+  http://127.0.0.1:3000/api/health
+cors_evil_origin:403
+
+$ npx eslint firestore.rules
+(exit code 0)
+
+$ npx tsx --test tests/*.test.ts
+# tests 37 / pass 37 / fail 0
+
+$ rpc_action fax.DeployRules
+RPC action fax.DeployRules succeeded: {}
+```
+
+### Flagged Keys & Pre-Launch Manual Checklist
+- **No private secrets in client code or `dist/`** — all server API keys remain in server `process.env`.
+- **Firebase Web Client API key (`firebase-applet-config.json`)** — public client identifier by design, not a private server secret. Restrict it by HTTP referrer and allowed APIs in Google Cloud Console (rotate only if abused).
+- **Test-only dummy strings** — `tests/security.test.ts` and `tests/compliance.test.ts` contain fake regex test strings for redaction unit tests (not real keys).
+- **External git history scan** — this container has no `.git` directory; scan the external repository history (e.g., `gitleaks` or `trufflehog`) and immediately revoke/rotate any secret that was ever committed.
+- **Production environment variables** — configure `CERT_SIGNING_SECRET`, `UPLOAD_SIGNING_SECRET`, `CONSENT_HMAC_SECRET`, `ALLOWED_ORIGINS`, and verification/email provider credentials.
+- **Ongoing review** — verify `vviband@gmail.com` stays email-verified with 2FA enabled, periodically review `firestore.rules` before broad launch, and plan upgrades for the 5 transitive `bun audit` advisories (`@grpc/grpc-js@1.9.16`, `glob@11.1.0`, `minimatch`).
+

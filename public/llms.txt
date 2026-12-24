@@ -24,8 +24,9 @@ SCARVEX EDU AI is an adaptive AI learning platform built by Vignesh under SCARVE
 - [FAQ](https://scarvexeduai.ai.studio/faq): Find clear answers about SCARVEX EDU AI, supported devices, student and teacher portals, the 3D learning lab, privacy safeguards, and creator Vignesh.
 - [Blog](https://scarvexeduai.ai.studio/blog): Read practical guides on AI study assistants, interactive 3D science labs, tools for teachers, and responsible AI in education from SCARVEX EDU AI.
 - [Contact](https://scarvexeduai.ai.studio/contact): Connect with SCARVEX EDU AI, SCARVEX LABS, and creator Vignesh via official Instagram profiles or in-app privacy and grievance support.
-- [Privacy Policy](https://scarvexeduai.ai.studio/privacy-policy): Read the SCARVEX EDU AI privacy policy covering essential storage, opt-in analytics, minor account protections, and student data controls.
-- [Terms of Service](https://scarvexeduai.ai.studio/terms): Review the SCARVEX EDU AI Terms of Service covering account responsibilities, acceptable educational use, AI output disclaimers, and platform safety.
+- [Privacy Policy](https://scarvexeduai.ai.studio/privacy-policy): Read the SCARVEX EDU AI privacy policy covering data collected, storage, third-party processors, retention, deletion requests, and Grievance Officer contact details under Indian law.
+- [Terms of Service](https://scarvexeduai.ai.studio/terms): Review the SCARVEX EDU AI Terms & Conditions covering acceptable use, accounts, AI-generated educational disclaimers, certificates/badges, intellectual property, and governing law (India).
+- [Refund & Cancellation](https://scarvexeduai.ai.studio/refund-policy): SCARVEX EDU AI is currently free to use. Review our clear refund and cancellation policy covering any future paid plans, subscriptions, or digital purchases.
 
 ## Platform Features
 

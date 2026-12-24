@@ -383,8 +383,9 @@ export function AppFooterAttribution({
         <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
           {(
             [
-              { id: 'terms', label: 'Terms' },
               { id: 'privacy', label: 'Privacy Policy' },
+              { id: 'terms', label: 'Terms' },
+              { id: 'refund_policy', label: 'Refund & Cancellation' },
               { id: 'cookies', label: 'Cookie Policy' },
               { id: 'ai_disclaimer', label: 'AI Disclaimer' },
               { id: 'child_safety', label: 'Child Safety' },
@@ -401,11 +402,23 @@ export function AppFooterAttribution({
               {item.label}
             </button>
           ))}
+          <a href="/about" className="hover:text-[#FFFFFF] transition-colors">
+            About
+          </a>
         </div>
         <span className="text-[10px] text-[var(--text-muted)]">
-          SCARVEX EDU AI · India DPDP Act Compliant Architecture
+          {BRAND_CONFIG.brandName} ({BRAND_CONFIG.productName})
         </span>
       </nav>
+      <div className="flex flex-wrap items-center justify-center sm:justify-between gap-x-4 gap-y-1 text-[10px] text-[var(--text-muted)] pb-1">
+        <span>
+          Contact: {BRAND_CONFIG.contactEmailPlaceholder} · Grievance:{' '}
+          <a href="/privacy-policy#grievance" className="underline underline-offset-2 hover:text-[var(--text-primary)]">
+            {BRAND_CONFIG.grievanceOfficerEmailPlaceholder}
+          </a>
+        </span>
+        <span>Business Address: {BRAND_CONFIG.registeredAddressPlaceholder}</span>
+      </div>
     </footer>
   );
 }

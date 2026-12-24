@@ -148,7 +148,7 @@ export const CookieConsentBanner: React.FC = () => {
             className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--accent-border)] transition-colors"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent)]" />
-            {customizing ? 'Hide Options' : 'Customize'}
+            {customizing ? 'Hide Preferences' : 'Preferences'}
           </button>
           <button
             type="button"
@@ -156,7 +156,7 @@ export const CookieConsentBanner: React.FC = () => {
             onClick={handleEssentialOnly}
             className="rounded-lg border border-[var(--border)] bg-[var(--card)] px-3.5 py-2 text-xs font-semibold text-[var(--text)] hover:bg-[var(--accent-subtle)] hover:border-[var(--accent-border)] transition-colors"
           >
-            Essential Only
+            Reject all
           </button>
           {customizing ? (
             <button
@@ -172,9 +172,9 @@ export const CookieConsentBanner: React.FC = () => {
               type="button"
               disabled={saving}
               onClick={handleAcceptAll}
-              className="rounded-lg bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] transition-colors"
+              className="rounded-lg border border-[var(--accent)] bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[var(--accent-hover)] transition-colors"
             >
-              Accept Optional
+              Accept all
             </button>
           )}
         </div>

@@ -198,6 +198,7 @@ export function AuthCardForm({
   const [guardianRelationship, setGuardianRelationship] = useState<'Parent' | 'Legal Guardian'>('Parent');
   const [termsChecked, setTermsChecked] = useState(false);
   const [privacyChecked, setPrivacyChecked] = useState(false);
+  const [authConsentChecked, setAuthConsentChecked] = useState(false);
   const [commsChecked, setCommsChecked] = useState(false);
 
   // Mobile Phone OTP & SMS Provider Config (Default India +91)
@@ -716,6 +717,11 @@ export function AuthCardForm({
       return;
     }
 
+    if (!authConsentChecked && (mode === 'login' || mode === 'forgot')) {
+      raiseError('Please agree to the Privacy Policy and Terms & Conditions before continuing.');
+      return;
+    }
+
     if (mode === 'forgot') {
       setLoadingBtn('submit');
       setLoadingStage('Sending secure reset link...');
@@ -862,6 +868,10 @@ export function AuthCardForm({
     setError(null);
     setInfo(null);
     setAuthConfirmed(false);
+    if (!authConsentChecked) {
+      raiseError('Please agree to the Privacy Policy and Terms & Conditions before continuing.');
+      return;
+    }
     persistRoleBeforeAuth();
     await dispatchOtpCode('login');
   };
@@ -1374,6 +1384,34 @@ export function AuthCardForm({
               )}
             </AnimatePresence>
 
+            <label className="flex items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 text-[11px] text-[var(--text-secondary)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={authConsentChecked}
+                onChange={(e) => setAuthConsentChecked(e.target.checked)}
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#FFFFFF]"
+              />
+              <span className="leading-snug">
+                I agree to the{' '}
+                <button
+                  type="button"
+                  onClick={() => openLegalModal('privacy')}
+                  className="text-[var(--text-primary)] underline hover:opacity-80"
+                >
+                  Privacy Policy
+                </button>{' '}
+                and{' '}
+                <button
+                  type="button"
+                  onClick={() => openLegalModal('terms')}
+                  className="text-[var(--text-primary)] underline hover:opacity-80"
+                >
+                  Terms &amp; Conditions
+                </button>
+                , and consent to SCARVEX LABS contacting me regarding my account or inquiry.
+              </span>
+            </label>
+
             <AuthRippleButton
               type="submit"
               disabled={loadingBtn !== null || phoneConfig.comingSoon || !phoneConfig.configured}
@@ -1665,7 +1703,7 @@ export function AuthCardForm({
               </motion.div>
             )}
 
-            {/* Functional Remember Me Toggle in Login Mode */}
+            {/* Functional Remember Me Toggle & Consent Checkbox in Login / Forgot Mode */}
             {mode === 'login' && (
               <motion.div
                 {...staggerMotion(2)}
@@ -1682,6 +1720,36 @@ export function AuthCardForm({
                   <span>Remember me on this device</span>
                 </button>
               </motion.div>
+            )}
+
+            {(mode === 'login' || mode === 'forgot') && (
+              <label className="flex items-start gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 text-[11px] text-[var(--text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={authConsentChecked}
+                  onChange={(e) => setAuthConsentChecked(e.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#FFFFFF]"
+                />
+                <span className="leading-snug">
+                  I agree to the{' '}
+                  <button
+                    type="button"
+                    onClick={() => openLegalModal('privacy')}
+                    className="text-[var(--text-primary)] underline hover:opacity-80"
+                  >
+                    Privacy Policy
+                  </button>{' '}
+                  and{' '}
+                  <button
+                    type="button"
+                    onClick={() => openLegalModal('terms')}
+                    className="text-[var(--text-primary)] underline hover:opacity-80"
+                  >
+                    Terms &amp; Conditions
+                  </button>
+                  , and consent to SCARVEX LABS contacting me regarding my account or inquiry.
+                </span>
+              </label>
             )}
 
             {mode === 'signup' && (
@@ -1780,32 +1848,15 @@ export function AuthCardForm({
                   <label className="flex items-start gap-2 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={termsChecked}
-                      onChange={(e) => setTermsChecked(e.target.checked)}
-                      className="mt-0.5 h-3.5 w-3.5 accent-[#FFFFFF]"
+                      checked={termsChecked && privacyChecked}
+                      onChange={(e) => {
+                        setTermsChecked(e.target.checked);
+                        setPrivacyChecked(e.target.checked);
+                      }}
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#FFFFFF]"
                     />
                     <span className="leading-snug">
                       I agree to the{' '}
-                      <button
-                        type="button"
-                        onClick={() => openLegalModal('terms')}
-                        className="text-[var(--text-primary)] underline hover:opacity-80"
-                      >
-                        Terms and Conditions
-                      </button>{' '}
-                      <span className="text-[var(--text-primary)]">*</span>
-                    </span>
-                  </label>
-
-                  <label className="flex items-start gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={privacyChecked}
-                      onChange={(e) => setPrivacyChecked(e.target.checked)}
-                      className="mt-0.5 h-3.5 w-3.5 accent-[#FFFFFF]"
-                    />
-                    <span className="leading-snug">
-                      I acknowledge the{' '}
                       <button
                         type="button"
                         onClick={() => openLegalModal('privacy')}
@@ -1813,15 +1864,25 @@ export function AuthCardForm({
                       >
                         Privacy Policy
                       </button>{' '}
-                      &amp;{' '}
+                      and{' '}
+                      <button
+                        type="button"
+                        onClick={() => openLegalModal('terms')}
+                        className="text-[var(--text-primary)] underline hover:opacity-80"
+                      >
+                        Terms &amp; Conditions
+                      </button>
+                      , and consent to SCARVEX LABS contacting me regarding my account or inquiry.{' '}
+                      <span className="text-[var(--text-primary)]">*</span>{' '}
+                      (Includes{' '}
                       <button
                         type="button"
                         onClick={() => openLegalModal('ai_disclaimer')}
                         className="text-[var(--text-primary)] underline hover:opacity-80"
                       >
                         AI Disclaimer
-                      </button>{' '}
-                      <span className="text-[var(--text-primary)]">*</span>
+                      </button>
+                      )
                     </span>
                   </label>
 

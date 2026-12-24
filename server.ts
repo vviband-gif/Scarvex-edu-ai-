@@ -468,8 +468,22 @@ async function startServer() {
   app.get('/api/health', handleHealth);
   app.get('/healthz', handleHealth);
 
-  // Enforce backend parental consent restrictions across ALL /api/ai/* routes before handlers execute
-  app.use('/api/ai', getParentalConsentService().enforceConsentAccess);
+  // Enforce backend parental consent restrictions across ALL AI & agent routes before handlers execute
+  const consentGuard = getParentalConsentService().enforceConsentAccess;
+  for (const prefix of [
+    '/api/ai',
+    '/api/notebooks',
+    '/api/lab',
+    '/api/music',
+    '/api/nextgen',
+    '/api/v21',
+    '/api/v22',
+    '/api/v30',
+    '/api/v40',
+    '/api/v50',
+  ]) {
+    app.use(prefix, consentGuard);
+  }
 
   // Short-answer exam grading endpoint for Quiz Engine (Phase 6)
   app.post('/api/ai/grade-short-answer', async (req, res) => {
@@ -1751,6 +1765,17 @@ Rules:
       return;
     }
 
+    // Authoritative server-side XP awards (never trust client-supplied requestedXp amounts)
+    const XP_SERVER_AWARD: Record<string, number> = {
+      activity: 15,
+      quiz_complete: 50,
+      flashcard_review: 10,
+      focus_session: 30,
+      pdf_session: 25,
+      ai_tutor_session: 15,
+      game_win: 40,
+    };
+
     let approvedXp = 0;
     if (actionType === 'badge_unlock') {
       approvedXp = BADGE_REWARD_ALLOWLIST[badgeId] ?? 0;
@@ -1764,9 +1789,11 @@ Rules:
         res.status(400).json({ valid: false, error: 'Unknown streak milestone.' });
         return;
       }
+    } else if (Object.prototype.hasOwnProperty.call(XP_SERVER_AWARD, actionType)) {
+      approvedXp = XP_SERVER_AWARD[actionType];
     } else {
-      const cap = XP_ACTION_MAX[actionType];
-      approvedXp = Math.max(0, Math.min(cap, requestedXp));
+      res.status(400).json({ valid: false, error: 'Unsupported XP action type.' });
+      return;
     }
 
     // Record event & prune old entries to prevent memory leaks
@@ -1784,6 +1811,7 @@ Rules:
     res.json({
       valid: true,
       approvedXp,
+      serverComputed: true,
       actionType,
       eventKey,
       serverTimestamp: now,

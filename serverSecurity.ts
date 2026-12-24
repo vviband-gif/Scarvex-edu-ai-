@@ -146,7 +146,7 @@ export function createSecurityHeadersMiddleware() {
     "media-src 'self' data: blob: https:",
     "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://accounts.google.com https://api.openai.com https://openrouter.ai",
     "worker-src 'self' blob:",
-    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.youtube.com https://www.youtube-nocookie.com",
+    "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.youtube-nocookie.com",
     frameAncestors,
     "object-src 'none'",
     "base-uri 'self'",

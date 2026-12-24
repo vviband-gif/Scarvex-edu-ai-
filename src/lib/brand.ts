@@ -19,6 +19,15 @@ export const BRAND_CONFIG = {
   founderName: 'Vignesh',
   tagline: 'LEARN • PRACTICE • GROW',
   logoUrl: '/logo.png',
+  contactEmailPlaceholder: '[SUPPORT_EMAIL]',
+  privacyEmailPlaceholder: '[PRIVACY_CONTACT_EMAIL]',
+  grievanceOfficerNamePlaceholder: '[GRIEVANCE_OFFICER_NAME]',
+  grievanceOfficerEmailPlaceholder: '[GRIEVANCE_OFFICER_EMAIL]',
+  grievanceOfficerPhonePlaceholder: '[GRIEVANCE_OFFICER_PHONE]',
+  registeredAddressPlaceholder: '[REGISTERED_ADDRESS]',
+  jurisdictionPlaceholder: '[JURISDICTION_CITY_STATE_INDIA]',
+  grievanceWorkingHours: 'Monday to Friday, 10:00 AM – 6:00 PM IST (excluding Indian public holidays)',
+  grievanceResponseSla: 'Acknowledgement within 48 hours; resolution within 15 days (IT Rules) / 30 days (DPDP Rules)',
 } as const;
 
 export const BRAND_LOGO_URL = BRAND_CONFIG.logoUrl;

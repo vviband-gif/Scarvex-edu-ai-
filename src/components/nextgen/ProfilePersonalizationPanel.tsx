@@ -43,7 +43,7 @@ export function ProfilePersonalizationPanel() {
   const [institutionName, setInstitutionName] = useState(profile?.institutionName || '');
   const [subjects, setSubjects] = useState<string[]>(profile?.subjects || []);
   const [subjectDraft, setSubjectDraft] = useState('');
-  const [leaderboardOptIn, setLeaderboardOptIn] = useState(profile?.privacyLeaderboardOptIn !== false);
+  const [leaderboardOptIn, setLeaderboardOptIn] = useState(profile?.privacyLeaderboardOptIn === true);
   const [highContrast, setHighContrast] = useState(Boolean(profile?.highContrastMode));
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
@@ -53,6 +53,7 @@ export function ProfilePersonalizationPanel() {
   const [issueCategory, setIssueCategory] = useState('Bug / Technical Issue');
   const [issueModule, setIssueModule] = useState('General Platform');
   const [issueDesc, setIssueDesc] = useState('');
+  const [issueConsent, setIssueConsent] = useState(false);
   const [submittingIssue, setSubmittingIssue] = useState(false);
   const [issueReceipt, setIssueReceipt] = useState<string | null>(null);
   const [issueError, setIssueError] = useState<string | null>(null);
@@ -65,7 +66,7 @@ export function ProfilePersonalizationPanel() {
     setAcademicLevel(profile.academicLevel || '');
     setInstitutionName(profile.institutionName || '');
     setSubjects(profile.subjects || []);
-    setLeaderboardOptIn(profile.privacyLeaderboardOptIn !== false);
+    setLeaderboardOptIn(profile.privacyLeaderboardOptIn === true);
     setHighContrast(Boolean(profile.highContrastMode));
   }, [profile]);
 
@@ -98,6 +99,10 @@ export function ProfilePersonalizationPanel() {
       setIssueError('Please describe the problem in at least 8 characters.');
       return;
     }
+    if (!issueConsent) {
+      setIssueError('Please agree to the Privacy Policy and Terms & Conditions before submitting.');
+      return;
+    }
     setSubmittingIssue(true);
     try {
       const res = await submitProblemReport({
@@ -107,6 +112,7 @@ export function ProfilePersonalizationPanel() {
       });
       setIssueReceipt(`${res.message} (Ticket ${res.ticketId})`);
       setIssueDesc('');
+      setIssueConsent(false);
     } catch (err) {
       setIssueError(err instanceof Error ? err.message : 'Unable to submit report right now.');
     } finally {
@@ -345,6 +351,25 @@ export function ProfilePersonalizationPanel() {
             placeholder="Describe what happened and how to reproduce it..."
             className="w-full rounded-xl bg-[#111111] border border-[#292929] p-2.5 text-xs text-[#FFFFFF]"
           />
+          <label className="flex items-start gap-2 text-[11px] text-[#D0D0D0] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={issueConsent}
+              onChange={(e) => setIssueConsent(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[#FFFFFF]"
+            />
+            <span className="leading-snug">
+              I agree to the{' '}
+              <a href="/privacy-policy" className="text-[#FFFFFF] underline hover:opacity-80">
+                Privacy Policy
+              </a>{' '}
+              and{' '}
+              <a href="/terms" className="text-[#FFFFFF] underline hover:opacity-80">
+                Terms &amp; Conditions
+              </a>
+              , and consent to SCARVEX LABS contacting me regarding my account or inquiry.
+            </span>
+          </label>
           <button
             type="submit"
             disabled={submittingIssue}

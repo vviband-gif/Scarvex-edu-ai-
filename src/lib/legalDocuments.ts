@@ -12,7 +12,8 @@ export type LegalDocId =
   | 'third_party_services'
   | 'contact_grievance'
   | 'copyright_ip'
-  | 'account_deactivation';
+  | 'account_deactivation'
+  | 'refund_policy';
 
 export interface LegalDocumentData {
   docId: LegalDocId;
@@ -51,6 +52,7 @@ export const LEGAL_DOC_ORDER: LegalDocId[] = [
   'contact_grievance',
   'copyright_ip',
   'account_deactivation',
+  'refund_policy',
 ];
 
 export const DEFAULT_LEGAL_DOCUMENTS: Record<LegalDocId, LegalDocumentData> = {
@@ -499,6 +501,7 @@ In accordance with the Digital Personal Data Protection Act, 2023, the Informati
 - **Name**: [GRIEVANCE_OFFICER_NAME]
 - **Designation**: Grievance Officer & Data Protection Contact
 - **Email**: [GRIEVANCE_OFFICER_EMAIL]
+- **Phone**: [GRIEVANCE_OFFICER_PHONE]
 - **Postal Address**: [REGISTERED_ADDRESS]
 - **Working Hours**: Monday to Friday, 10:00 AM – 6:00 PM IST (excluding Indian public holidays)
 
@@ -507,12 +510,37 @@ In accordance with the Digital Personal Data Protection Act, 2023, the Informati
 2. **Direct Email**: Email [GRIEVANCE_OFFICER_EMAIL] with your full name, registered email address, category of concern, and supporting details.
 
 ## 4. Resolution Timelines
-- **Acknowledgement**: Immediate reference code in-app, or written acknowledgement within **24 to 72 hours** for email submissions.
+- **Acknowledgement**: Immediate reference code in-app, or written acknowledgement within **48 hours** for email submissions.
 - **Urgent Child Safety / Security Incidents**: Prioritized immediately upon receipt.
-- **Standard Resolution**: Resolved expeditiously and within **15 to 30 days** (or within shorter statutory windows mandated under the DPDP Rules, 2025 or IT Rules).
+- **Standard Resolution**: Resolved expeditiously and within **15 days** (IT Rules) / **30 days** (DPDP Rules), or within shorter statutory windows where mandated.
 
 ## 5. Escalation to Supervisory Authorities
 Under Section 13 of India’s Digital Personal Data Protection Act, 2023 (${DPDP_COMMENCEMENT_NOTICE}), you should first exhaust our internal Grievance Redressal mechanism. If your concern remains unresolved within applicable timelines, you may escalate to the **Data Protection Board of India** (once constituted and operational), your relevant EU/EEA Data Protection Authority, or competent consumer protection forums.`,
+  },
+
+  refund_policy: {
+    docId: 'refund_policy',
+    title: 'Refund and Cancellation Policy',
+    shortTitle: 'Refunds',
+    version: 'v1.0.0',
+    lastUpdated: '2026-12-24',
+    category: 'Core Legal',
+    summary:
+      'Confirms SCARVEX EDU AI is currently free with no active payments, and defines cancellation, refund window, and billing-dispute rules if paid plans are introduced later.',
+    studentSummary:
+      'SCARVEX EDU AI is free right now—we do not ask for card or UPI details. If paid plans are ever added later, prices and refund rules will always be shown clearly before you pay.',
+    bodyMarkdown: `## 1. Current Status: Free Educational Platform
+**SCARVEX EDU AI** (operated by **SCARVEX LABS** / [LEGAL_ENTITY_NAME]) is currently offered free of charge. No payment details, subscriptions, or auto-renewals are collected for access to the current platform.
+
+## 2. Policy If Paid Plans or Purchases Are Introduced Later
+Before introducing any paid plan, subscription, or institutional license, SCARVEX LABS will display total pricing (inclusive of applicable GST), renewal cadence, and cancellation terms clearly prior to checkout in accordance with India’s **Consumer Protection Act, 2019** and **Consumer Protection (E-Commerce) Rules, 2020**:
+- **No Surprise Charges**: Free accounts will never be auto-converted into paid plans without explicit user consent and payment authorization.
+- **Subscription Cancellations**: Paid subscriptions may be cancelled anytime prior to the next billing date to stop future charges; access remains active until the end of the current paid period.
+- **Duplicate or Failed-Debit Refunds**: Verified duplicate charges or debits without service activation will be refunded in full to the original payment method within **7 to 10 business days**.
+- **Purchase Refund Window**: Future paid plans will publish an explicit refund window (at least 7 days from initial purchase unless clearly disclosed prior to checkout for bespoke institutional agreements or instant consumables).
+
+## 3. Billing Inquiries & Grievance Escalation
+For any billing question or suspected unauthorized charge using the SCARVEX name, contact [SUPPORT_EMAIL] or our Grievance Officer at [GRIEVANCE_OFFICER_EMAIL] (or \`/privacy-policy#grievance\`). Never share card PINs or banking OTPs.`,
   },
 
   parental_consent: {
