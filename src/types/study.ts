@@ -38,6 +38,7 @@ export type NavSection =
   | 'music_studio'
   | 'connect'
   | 'lab3d'
+  | 'ar_lab'
   | 'planner'
   | 'assistant'
   | 'study'

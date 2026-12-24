@@ -2,10 +2,9 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* =========================================================
-   SCARVEX EDU AI — OFFICIAL LOGO DESIGN SYSTEM
-   Single Source of Truth: Official SCARVEX EDU AI Logo
-   White Mode (Primary): #FFFFFF / #F7F9FC / #087BFF / #0056CC / #EAF3FF
-   Dark Mode:            #000000 / #101010 / #171717 / #FFFFFF / #BDBDBD / #087BFF
+   SCARVEX EDU AI — DUAL-MODE DESIGN SYSTEM
+   Light Mode: White canvas with SCARVEX Logo Blue (#087BFF / #0056CC)
+   Dark Mode:  Black/Obsidian canvas, crisp white & SCARVEX Purple (#8B5CF6 / #7C3AED)
    ========================================================= */
 @theme {
   /* Typography System (DM Sans + JetBrains Mono) */
@@ -70,17 +69,14 @@
     inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
     inset 0 -3px 7px rgba(8, 123, 255, 0.05);
 
-  /* Hybrid Claymorphism + Glassmorphism Tokens (White Mode) */
-  --canvas-mesh:
-    radial-gradient(64rem 38rem at 12% -8%, rgba(8, 123, 255, 0.11), transparent 62%),
-    radial-gradient(52rem 36rem at 92% 6%, rgba(8, 123, 255, 0.075), transparent 60%),
-    radial-gradient(46rem 34rem at 52% 108%, rgba(234, 243, 255, 0.95), transparent 64%);
-  --glass-bg: rgba(255, 255, 255, 0.72);
-  --glass-bg-strong: rgba(255, 255, 255, 0.84);
-  --glass-bg-soft: rgba(247, 249, 252, 0.62);
-  --glass-border: rgba(255, 255, 255, 0.78);
-  --glass-border-outer: rgba(8, 123, 255, 0.12);
-  --glass-blur: blur(20px) saturate(165%);
+  /* Minimal Canvas & Surface Tokens (Light Mode — Blue & White) */
+  --canvas-mesh: none;
+  --glass-bg: rgba(255, 255, 255, 0.92);
+  --glass-bg-strong: rgba(255, 255, 255, 0.97);
+  --glass-bg-soft: #F7F9FC;
+  --glass-border: #E5EAF1;
+  --glass-border-outer: rgba(8, 123, 255, 0.16);
+  --glass-blur: blur(10px);
   --glass-shadow:
     0 18px 42px -16px rgba(15, 23, 42, 0.14),
     0 4px 14px -4px rgba(8, 123, 255, 0.09),
@@ -159,95 +155,64 @@
 }
 
 /* =========================================================
-   DARK MODE (OFFICIAL LOGO BLACK & BLUE)
+   DARK MODE (BLACK, WHITE & SCARVEX PURPLE ACCENTS)
    ========================================================= */
 .dark {
   color-scheme: dark;
 
-  --bg: #000000;
-  --surface: #101010;
-  --card: #171717;
-  --card-hover: #202020;
-  --border: #303030;
-  --border-strong: #454545;
+  --bg: #050507;
+  --surface: #0D0D12;
+  --card: #14141A;
+  --card-hover: #1C1C25;
+  --border: #272733;
+  --border-strong: #3D3D4F;
   --text: #FFFFFF;
-  --text-muted: #BDBDBD;
-  --text-dim: #8A8A8A;
-  --accent: #087BFF;
-  --accent-hover: #0056CC;
-  --accent-subtle: rgba(8, 123, 255, 0.14);
-  --accent-border: rgba(8, 123, 255, 0.45);
+  --text-muted: #B8B8C7;
+  --text-dim: #8A8A9C;
+  --accent: #8B5CF6;
+  --accent-hover: #7C3AED;
+  --accent-subtle: rgba(139, 92, 246, 0.16);
+  --accent-border: rgba(139, 92, 246, 0.48);
   --accent-fg: #FFFFFF;
   --card-shadow:
-    0 14px 32px -14px rgba(0, 0, 0, 0.78),
-    0 4px 14px -6px rgba(8, 123, 255, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -3px 7px rgba(0, 0, 0, 0.45);
+    0 10px 26px -14px rgba(0, 0, 0, 0.82),
+    0 2px 8px -4px rgba(139, 92, 246, 0.12);
 
-  /* Hybrid Claymorphism + Glassmorphism Tokens (Dark Mode) */
-  --canvas-mesh:
-    radial-gradient(60rem 36rem at 14% -8%, rgba(8, 123, 255, 0.15), transparent 62%),
-    radial-gradient(48rem 34rem at 90% 8%, rgba(0, 86, 204, 0.11), transparent 60%),
-    radial-gradient(44rem 30rem at 50% 106%, rgba(8, 123, 255, 0.08), transparent 64%);
-  --glass-bg: rgba(16, 16, 18, 0.68);
-  --glass-bg-strong: rgba(20, 20, 24, 0.8);
-  --glass-bg-soft: rgba(16, 16, 16, 0.56);
-  --glass-border: rgba(255, 255, 255, 0.11);
-  --glass-border-outer: rgba(8, 123, 255, 0.24);
-  --glass-blur: blur(22px) saturate(160%);
+  /* Minimal Surface Tokens (Dark Mode — Black, White & SCARVEX Purple) */
+  --canvas-mesh: none;
+  --glass-bg: rgba(13, 13, 18, 0.92);
+  --glass-bg-strong: rgba(20, 20, 26, 0.97);
+  --glass-bg-soft: #0D0D12;
+  --glass-border: #272733;
+  --glass-border-outer: rgba(139, 92, 246, 0.28);
+  --glass-blur: blur(10px);
   --glass-shadow:
-    0 20px 46px -16px rgba(0, 0, 0, 0.85),
-    0 6px 20px -8px rgba(8, 123, 255, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.13),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+    0 16px 36px -16px rgba(0, 0, 0, 0.85),
+    0 4px 14px -8px rgba(139, 92, 246, 0.16);
 
-  --clay-bg: rgba(23, 23, 26, 0.82);
-  --clay-bg-hover: rgba(32, 33, 38, 0.88);
-  --clay-border: rgba(255, 255, 255, 0.09);
-  --clay-shadow:
-    0 14px 30px -14px rgba(0, 0, 0, 0.82),
-    0 4px 12px -6px rgba(8, 123, 255, 0.1),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.1),
-    inset 0 -3.5px 8px rgba(0, 0, 0, 0.5);
+  --clay-bg: #14141A;
+  --clay-bg-hover: #1C1C25;
+  --clay-border: #272733;
+  --clay-shadow: 0 8px 20px -14px rgba(0, 0, 0, 0.75);
   --clay-shadow-hover:
-    0 20px 38px -14px rgba(0, 0, 0, 0.88),
-    0 6px 20px -6px rgba(8, 123, 255, 0.24),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.14),
-    inset 0 -3.5px 8px rgba(8, 123, 255, 0.14);
-  --clay-btn-shadow:
-    0 10px 26px -8px rgba(8, 123, 255, 0.62),
-    0 4px 12px -4px rgba(0, 0, 0, 0.65),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.36),
-    inset 0 -3px 6px rgba(0, 44, 112, 0.48);
-  --clay-btn-shadow-hover:
-    0 14px 32px -8px rgba(8, 123, 255, 0.72),
-    0 6px 14px -4px rgba(0, 0, 0, 0.7),
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-    inset 0 -3px 6px rgba(0, 44, 112, 0.45);
-  --clay-btn-shadow-active:
-    0 4px 12px -4px rgba(8, 123, 255, 0.45),
-    inset 0 2px 6px rgba(0, 30, 82, 0.55);
-  --clay-btn-sec-bg: rgba(28, 28, 32, 0.78);
-  --clay-btn-sec-shadow:
-    0 8px 18px -10px rgba(0, 0, 0, 0.7),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1),
-    inset 0 -2px 5px rgba(0, 0, 0, 0.4);
-  --clay-input-bg: rgba(12, 12, 14, 0.84);
-  --clay-input-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.58),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
-  --clay-pill-active-bg: rgba(8, 123, 255, 0.18);
-  --clay-pill-active-shadow:
-    0 6px 16px -8px rgba(8, 123, 255, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 -2px 5px rgba(8, 123, 255, 0.22);
+    0 14px 28px -14px rgba(0, 0, 0, 0.86),
+    0 4px 14px -6px rgba(139, 92, 246, 0.24);
+  --clay-btn-shadow: 0 6px 18px -8px rgba(139, 92, 246, 0.52);
+  --clay-btn-shadow-hover: 0 10px 24px -8px rgba(124, 58, 237, 0.65);
+  --clay-btn-shadow-active: 0 2px 8px -4px rgba(124, 58, 237, 0.45);
+  --clay-btn-sec-bg: #181820;
+  --clay-btn-sec-shadow: 0 4px 12px -8px rgba(0, 0, 0, 0.6);
+  --clay-input-bg: #0E0E13;
+  --clay-input-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+  --clay-pill-active-bg: rgba(139, 92, 246, 0.2);
+  --clay-pill-active-shadow: 0 4px 12px -6px rgba(139, 92, 246, 0.35);
 
-  /* 84-day Activity Heatmap Steps (Black & Electric Blue) */
-  --heat-0: #1C1C1C;
-  --heat-1: #0A274A;
-  --heat-2: #06448F;
-  --heat-3: #087BFF;
-  --heat-4: #3D99FF;
+  /* 84-day Activity Heatmap Steps (Black & SCARVEX Purple) */
+  --heat-0: #1A1A22;
+  --heat-1: #2E1D52;
+  --heat-2: #513299;
+  --heat-3: #7C3AED;
+  --heat-4: #A78BFA;
 
   /* Legacy Alias Map */
   --mono-black: var(--bg);
@@ -1328,8 +1293,22 @@ input[type="radio"] {
 .scarvex-input-shell:focus-within {
   border-color: var(--accent);
   box-shadow:
-    0 0 0 3px rgba(8, 123, 255, 0.16),
-    inset 0 1px 3px rgba(8, 123, 255, 0.08);
+    0 0 0 3px var(--accent-subtle),
+    inset 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+[data-reduced-motion="true"] .c3d-particle-canvas,
+[data-reduced-motion="true"] .scarvex-auth-particle {
+  display: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

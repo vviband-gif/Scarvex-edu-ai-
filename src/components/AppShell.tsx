@@ -110,6 +110,7 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'pdf', label: 'PDF Lab', group: 'learn', icon: FileText },
   { id: 'study_tools_v21', label: 'Study Lab', group: 'learn', icon: FlaskConical },
   { id: 'lab3d', label: '3D Virtual Labs', group: 'learn', icon: Atom },
+  { id: 'ar_lab', label: 'AR Lab', group: 'learn', icon: Compass },
   { id: 'vr_lab', label: 'VR Experience Lab', group: 'learn', icon: Eye },
   { id: 'study', label: 'Study Hub', group: 'learn', icon: BookOpen },
   { id: 'notes', label: 'Study Notes', group: 'learn', icon: NotebookPen },
@@ -230,6 +231,23 @@ export function AppShell({
   );
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return localStorage.getItem('scarvex_reduced_motion_v1') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.reducedMotion = reducedMotion ? 'true' : 'false';
+    try {
+      localStorage.setItem('scarvex_reduced_motion_v1', reducedMotion ? '1' : '0');
+    } catch {
+      // Ignore storage errors
+    }
+  }, [reducedMotion]);
   const [hoveredDesktopNav, setHoveredDesktopNav] = useState<NavSection | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [hubCategory, setHubCategory] = useState<'All' | FeatureHubCategory>('All');
@@ -1027,12 +1045,12 @@ export function AppShell({
               {(profile?.xp ?? 0).toLocaleString()} XP
             </button>
 
-            {/* Light ("Paper") / Dark ("Obsidian") Toggle */}
+            {/* Light (Blue/White) / Dark (Purple/Black) Toggle */}
             <button
               type="button"
               onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}
-              aria-label={theme === 'light' ? 'Switch to Dark mode' : 'Switch to Light Paper mode'}
-              title={theme === 'light' ? 'Dark mode' : 'Light Paper mode'}
+              aria-label={theme === 'light' ? 'Switch to Dark purple mode' : 'Switch to Light blue mode'}
+              title={theme === 'light' ? 'Dark mode (Purple)' : 'Light mode (Blue)'}
               className="w-8 h-8 rounded-[6px] bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border)] hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
             >
               {theme === 'light' ? (
@@ -1040,6 +1058,22 @@ export function AppShell({
               ) : (
                 <Sun className="w-3.5 h-3.5" strokeWidth={1.5} />
               )}
+            </button>
+
+            {/* Accessibility Reduced Motion Toggle */}
+            <button
+              type="button"
+              onClick={() => setReducedMotion((r) => !r)}
+              aria-pressed={reducedMotion}
+              aria-label={reducedMotion ? 'Enable standard animations' : 'Enable reduced motion'}
+              title={reducedMotion ? 'Reduced motion ON — tap to restore animations' : 'Reduce motion for accessibility & battery'}
+              className={`hidden sm:flex w-8 h-8 rounded-[6px] border items-center justify-center transition-colors ${
+                reducedMotion
+                  ? 'bg-[var(--accent-subtle)] border-[var(--accent)] text-[var(--accent)]'
+                  : 'bg-[var(--card)] hover:bg-[var(--card-hover)] border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <Wind className="w-3.5 h-3.5" strokeWidth={1.5} />
             </button>
 
             <button

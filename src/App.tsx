@@ -78,6 +78,12 @@ const Lab3DWorkspaceView = lazy(() =>
   })),
 );
 
+const ArLabWorkspaceView = lazy(() =>
+  import('./components/ar/ArLabWorkspaceView').then((m) => ({
+    default: m.ArLabWorkspaceView,
+  })),
+);
+
 const VRExperienceLabView = lazy(() =>
   import('./components/nextgen/VRExperienceLabView').then((m) => ({
     default: m.VRExperienceLabView,
@@ -1023,6 +1029,12 @@ function ScarvexWorkspace() {
               initialSubject={lab3dInitialSubject}
               onConsumeInitialSubject={() => setLab3dInitialSubject(null)}
             />
+          </Suspense>
+        )}
+
+        {activeSection === 'ar_lab' && (
+          <Suspense fallback={<WorkspaceSkeleton title="SCARVEX AR Lab" />}>
+            <ArLabWorkspaceView />
           </Suspense>
         )}
 

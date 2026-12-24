@@ -641,6 +641,16 @@ export function DashboardView({
         onPress: () => (onOpenLab3D ? onOpenLab3D() : onNavigate('lab3d')),
       },
       {
+        key: 'ar_lab',
+        label: 'AR Science Lab',
+        shortLabel: 'AR Lab',
+        sub: 'WebXR & 3D models',
+        category: 'ai',
+        icon: Atom,
+        badge: 'AR',
+        onPress: () => onNavigate('ar_lab'),
+      },
+      {
         key: 'coding',
         label: 'Coding AI',
         shortLabel: 'Coding AI',
