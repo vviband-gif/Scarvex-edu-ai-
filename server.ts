@@ -29,8 +29,10 @@ import {
 } from './serverSecurity.ts';
 import { registerPhoneAuthRoutes } from './serverPhoneAuth.ts';
 import { registerNativeAuthRoutes } from './serverNativeAuth.ts';
+import { registerAuthSecurityRoutes } from './serverAuthSecurity.ts';
 import { getParentalConsentService, registerParentalConsentRoutes } from './serverParentalConsent.ts';
 import { injectSeoIntoHtml, registerSeoRoutes } from './serverSeo.ts';
+import { stopJobQueueTimers } from './serverJobQueue.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -391,11 +393,47 @@ async function startServer() {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
+  // Opt-in production HTTP -> HTTPS 301 redirect behind TLS-terminating proxy
+  if (
+    process.env.NODE_ENV === 'production' &&
+    String(process.env.FORCE_HTTPS || '').toLowerCase() === 'true'
+  ) {
+    app.use((req, res, next) => {
+      if (req.path === '/api/health' || req.path === '/healthz') {
+        next();
+        return;
+      }
+      const proto = String(req.headers['x-forwarded-proto'] || req.protocol || '')
+        .split(',')[0]
+        .trim()
+        .toLowerCase();
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+      if (proto === 'http' && host && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)) {
+        res.redirect(301, `https://${host}${req.originalUrl}`);
+        return;
+      }
+      next();
+    });
+  }
+
   // Hardened security headers (CSP, HSTS over HTTPS, Permissions-Policy, nosniff) & explicit CORS policy
   app.use(createSecurityHeadersMiddleware());
   app.use(createCorsMiddleware());
 
-  app.use(express.json({ limit: '30mb' }));
+  app.use(
+    express.json({
+      limit: '30mb',
+      verify: (req, _res, buf) => {
+        const url = String((req as express.Request).originalUrl || (req as express.Request).url || '');
+        if (
+          url.startsWith('/api/v1/messaging/webhooks/openwa') ||
+          url.startsWith('/api/v1/messaging/webhooks/meta')
+        ) {
+          (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
+        }
+      },
+    }),
+  );
 
   // Global sliding-window rate limiter for API routes (honoring Express trust proxy)
   const aiRateBuckets = new Map<string, number[]>();
@@ -481,6 +519,7 @@ async function startServer() {
     '/api/v30',
     '/api/v40',
     '/api/v50',
+    '/api/v1/3d',
   ]) {
     app.use(prefix, consentGuard);
   }
@@ -1827,6 +1866,9 @@ Rules:
   // 10B2. Native System-Browser OAuth Handoff (Android APK & Windows EXE)
   registerNativeAuthRoutes(app);
 
+  // 10B3. Server-Side Auth Throttling (5 failed attempts / 15-min cooldown) & Strict Validation
+  registerAuthSecurityRoutes(app);
+
   // 10C. Google SEO, Search Console Verification, Dynamic Sitemap, Robots.txt & Canonical Redirects
   registerSeoRoutes(app, __dirname);
 
@@ -1872,6 +1914,14 @@ Rules:
   // 15G. SCARVEX NEXT-GEN EDUCATION PLATFORM — 3D Blueprints, Scanned PDF Vision OCR, Podcast, Story/Video, VR Missions & Website Locker Extension
   const { registerNextGenRoutes } = await import('./serverNextGen.ts');
   registerNextGenRoutes(app);
+
+  // 15H. SCARVEX 3D AI ENGINE — Provider-Independent Interface & Microsoft TRELLIS GPU Worker Bridge
+  const { register3dEngineRoutes } = await import('./server3dRoutes.ts');
+  register3dEngineRoutes(app);
+
+  // 15I. SCARVEX UNIVERSAL MESSAGING GATEWAY — OpenWA v0.42.0 WhatsApp Adapter & Webhook Receiver
+  const { registerMessagingRoutes } = await import('./serverMessagingRoutes.ts');
+  registerMessagingRoutes(app);
 
   // 16. SCARVEX ADMIN CONTROL CENTER — Strictly Admin-Gated Runtime Health, Provider Status & Audit Logs
   registerAdminRoutes(app, {
@@ -2105,6 +2155,7 @@ Rules:
 
   const gracefulShutdown = (signal: string) => {
     console.log(`Received ${signal}, shutting down SCARVEX EDU AI server cleanly...`);
+    stopJobQueueTimers();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 5000).unref();
   };

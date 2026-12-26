@@ -59,10 +59,28 @@
   --text-muted: #505866;
   --text-dim: #667085;
   --accent: #087BFF;
+  --accent-accessible-bg: #0066E6; /* WCAG AA >= 5.1:1 against #FFFFFF */
   --accent-hover: #0056CC;
   --accent-subtle: #EAF3FF;
   --accent-border: rgba(8, 123, 255, 0.38);
   --accent-fg: #FFFFFF;
+
+  /* Consolidated Spacing, Radius & Layer Tokens */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --z-sticky: 20;
+  --z-drawer: 40;
+  --z-modal: 60;
+  --z-toast: 80;
   --card-shadow:
     0 12px 28px -12px rgba(15, 23, 42, 0.1),
     0 4px 10px -4px rgba(8, 123, 255, 0.08),
@@ -170,6 +188,7 @@
   --text-muted: #B8B8C7;
   --text-dim: #8A8A9C;
   --accent: #8B5CF6;
+  --accent-accessible-bg: #7C3AED; /* WCAG AA >= 5.3:1 against #FFFFFF */
   --accent-hover: #7C3AED;
   --accent-subtle: rgba(139, 92, 246, 0.16);
   --accent-border: rgba(139, 92, 246, 0.48);
@@ -401,6 +420,17 @@ input[type="radio"] {
 
   button:not(:disabled) {
     cursor: pointer;
+    transition: transform 100ms ease, opacity 120ms ease, background-color 140ms ease, border-color 140ms ease;
+  }
+
+  button:not(:disabled):active {
+    transform: scale(0.985);
+  }
+
+  button:disabled,
+  button[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 0.55;
   }
 
   .tabular-nums {

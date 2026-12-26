@@ -2,6 +2,7 @@ import type { Express, Request, Response } from 'express';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { verifyFirebaseIdToken } from './serverConnect.ts';
 import { cleanGeminiError, generateContentResilient } from './serverAiHelper.ts';
+import { registerCc0AssetRoutes } from './serverCc0Assets.ts';
 
 const MODEL_PRIMARY = 'gemini-4-hydrogen';
 
@@ -477,6 +478,8 @@ async function attachOptionalAuth(req: Request): Promise<string | null> {
 }
 
 export function registerLabRoutes(app: Express): void {
+  // Register official CC0 3D asset catalog & allowlisted proxy routes
+  registerCc0AssetRoutes(app);
   // 1. SCARVEX AI LAB ASSISTANT — strictly grounded in live experiment parameters & computed telemetry
   app.post('/api/lab/assistant', async (req: Request, res: Response) => {
     if (!checkLabRateLimit(req, res, 45)) return;

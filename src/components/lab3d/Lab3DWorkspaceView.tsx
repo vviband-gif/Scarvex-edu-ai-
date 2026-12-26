@@ -1248,7 +1248,10 @@ export function Lab3DWorkspaceView({
       {/* TAB 3: 3D SCIENTIFIC MODEL LIBRARY                                */}
       {/* ================================================================= */}
       {activeTab === 'models' && (
-        <Lab3DModelLibraryView onLaunchExperiment={(id) => launchExperiment(id)} />
+        <Lab3DModelLibraryView
+          onLaunchExperiment={(id) => launchExperiment(id)}
+          onOpenAiStudio={() => setActiveTab('ai_studio')}
+        />
       )}
 
       {/* ================================================================= */}

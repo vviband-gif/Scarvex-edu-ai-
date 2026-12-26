@@ -1,0 +1,17 @@
+{$OPENWA_DOMAIN} {
+  encode gzip zstd
+
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    X-Content-Type-Options "nosniff"
+    X-Frame-Options "DENY"
+    Referrer-Policy "strict-origin-when-cross-origin"
+    -Server
+  }
+
+  # Block public access to Swagger docs unless explicitly proxied privately
+  @swagger path /api/docs* /api/docs-json*
+  respond @swagger 403
+
+  reverse_proxy openwa-api:2785
+}

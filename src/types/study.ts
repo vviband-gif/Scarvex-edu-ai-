@@ -74,7 +74,17 @@ export type NavSection =
   | 'story_video_studio'
   | 'study_locker'
   | 'nap_alarm'
-  | 'progress_hub';
+  | 'progress_hub'
+  | 'messaging_gateway'
+  | 'comm_whatsapp_connect'
+  | 'comm_student_notifications'
+  | 'comm_parent_communication'
+  | 'comm_teacher_communication'
+  | 'comm_class_announcements'
+  | 'comm_ai_assistant'
+  | 'comm_templates'
+  | 'comm_history'
+  | 'comm_settings';
 
 export type AssistantMode =
   | 'tutor'

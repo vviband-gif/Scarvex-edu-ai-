@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type express from 'express';
 import { getClientIp } from './serverSecurity.ts';
+import { validateStrictObject } from './serverAuthSecurity.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -182,13 +183,20 @@ export function registerNativeAuthRoutes(app: express.Express): void {
       return;
     }
 
-    const providerRaw = String(req.body?.provider || '').trim().toLowerCase();
-    const platformRaw = String(req.body?.platform || '').trim().toLowerCase();
-    if (providerRaw !== 'google' && providerRaw !== 'apple') {
-      res.status(400).json({ ok: false, error: 'Unsupported sign-in provider.' });
+    const bodyCheck = validateStrictObject<{
+      provider: NativeOAuthProvider;
+      platform?: NativeOAuthPlatform;
+    }>(req.body, {
+      provider: { type: 'string', required: true, enum: ['google', 'apple'] },
+      platform: { type: 'string', required: false, enum: ['android', 'windows'] },
+    });
+    if (!bodyCheck.ok) {
+      res.status(bodyCheck.status).json({ ok: false, error: bodyCheck.error, fields: bodyCheck.fields });
       return;
     }
-    const platform: NativeOAuthPlatform = platformRaw === 'windows' ? 'windows' : 'android';
+
+    const providerRaw = bodyCheck.value.provider;
+    const platform: NativeOAuthPlatform = bodyCheck.value.platform === 'windows' ? 'windows' : 'android';
 
     cleanupSessions(now);
 
@@ -234,16 +242,29 @@ export function registerNativeAuthRoutes(app: express.Express): void {
 
     cleanupSessions(now);
 
-    const state = String(req.body?.state || '').trim().toLowerCase();
-    const providerRaw = String(req.body?.provider || '').trim().toLowerCase();
-    const firebaseIdToken = String(req.body?.firebaseIdToken || '').trim();
-    const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
-    const accessToken = typeof req.body?.accessToken === 'string' ? req.body.accessToken.trim() : '';
-
-    if (!STATE_RE.test(state)) {
-      res.status(400).json({ ok: false, error: 'Invalid sign-in session state.' });
+    const bodyCheck = validateStrictObject<{
+      state: string;
+      provider: NativeOAuthProvider;
+      firebaseIdToken: string;
+      idToken?: string;
+      accessToken?: string;
+    }>(req.body, {
+      state: { type: 'string', required: true, pattern: STATE_RE },
+      provider: { type: 'string', required: true, enum: ['google', 'apple'] },
+      firebaseIdToken: { type: 'string', required: true, minLength: 40, maxLength: 8192 },
+      idToken: { type: 'string', required: false, maxLength: 8192 },
+      accessToken: { type: 'string', required: false, maxLength: 8192 },
+    });
+    if (!bodyCheck.ok) {
+      res.status(bodyCheck.status).json({ ok: false, error: bodyCheck.error, fields: bodyCheck.fields });
       return;
     }
+
+    const state = bodyCheck.value.state.toLowerCase();
+    const providerRaw = bodyCheck.value.provider;
+    const firebaseIdToken = bodyCheck.value.firebaseIdToken;
+    const idToken = bodyCheck.value.idToken || '';
+    const accessToken = bodyCheck.value.accessToken || '';
     const sess = SESSIONS.get(state);
     if (!sess || now >= sess.expiresAtMs) {
       res.status(404).json({ ok: false, error: 'Sign-in session expired. Return to the app and try again.' });
@@ -347,12 +368,15 @@ export function registerNativeAuthRoutes(app: express.Express): void {
       return;
     }
 
-    const state = String(req.body?.state || '').trim().toLowerCase();
+    const bodyCheck = validateStrictObject<{ state: string }>(req.body, {
+      state: { type: 'string', required: true, pattern: STATE_RE },
+    });
     const pollToken = extractBearerToken(req).toLowerCase();
-    if (!STATE_RE.test(state) || !POLL_TOKEN_RE.test(pollToken)) {
-      res.status(400).json({ ok: false });
+    if (!bodyCheck.ok || !POLL_TOKEN_RE.test(pollToken)) {
+      res.status(400).json({ ok: false, error: bodyCheck.ok ? 'Invalid poll credentials.' : bodyCheck.error });
       return;
     }
+    const state = bodyCheck.value.state.toLowerCase();
     const sess = SESSIONS.get(state);
     if (sess && timingSafeHexEquals(sess.pollTokenHash, sha256Hex(pollToken))) {
       SESSIONS.delete(state);

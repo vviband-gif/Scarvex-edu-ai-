@@ -35,130 +35,8 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
+import { Trellis3DWorkspace } from '../trellis/Trellis3DWorkspace';
 
-const STARTER_BLUEPRINT: Procedural3DBlueprint = {
-  title: 'Hydrogen-Oxygen Water Molecule & Dipolar Geometry',
-  subject: 'Chemistry',
-  summary:
-    'Interactive bent molecular model of H2O illustrating the 104.5° H–O–H bond angle, covalent electron clouds, and lone-pair repulsion shell around the central oxygen nucleus.',
-  scaleLabel: '1 unit ≈ 100 picometers (pm)',
-  formula: '∠H–O–H = 104.5°,  d(O–H) = 95.84 pm',
-  learningObjectives: [
-    'Identify the central Oxygen atom and two covalently bonded Hydrogen atoms.',
-    'Observe how lone electron pairs compress the tetrahedral angle from 109.5° to 104.5°.',
-    'Inspect the molecular dipole axis and bond vibration modes.',
-  ],
-  simulationParams: [
-    { id: 'thermal', label: 'Thermal Vibration', unit: 'K', min: 0, max: 100, defaultValue: 35, effect: 'oscillate' },
-    { id: 'spin', label: 'Orbital Spin', unit: 'rpm', min: 0, max: 100, defaultValue: 30, effect: 'rotate' },
-  ],
-  parts: [
-    {
-      id: 'oxygen_core',
-      name: 'Oxygen Atom (O)',
-      description: 'Electronegative central atom (atomic number 8) drawing shared bonding electrons closer to itself.',
-      shape: 'sphere',
-      position: [0, 0.2, 0],
-      rotation: [0, 0, 0],
-      scale: [0.82, 0.82, 0.82],
-      shade: '#E4E4E7',
-      metalness: 0.25,
-      roughness: 0.3,
-      animate: 'pulse',
-    },
-    {
-      id: 'hydrogen_left',
-      name: 'Hydrogen Atom 1 (H)',
-      description: 'Covalently bonded hydrogen atom carrying a partial positive charge (δ+).',
-      shape: 'sphere',
-      position: [-1.15, -0.58, 0],
-      rotation: [0, 0, 0],
-      scale: [0.48, 0.48, 0.48],
-      shade: '#A1A1AA',
-      metalness: 0.2,
-      roughness: 0.35,
-      animate: 'bob_y',
-    },
-    {
-      id: 'hydrogen_right',
-      name: 'Hydrogen Atom 2 (H)',
-      description: 'Second hydrogen atom positioned at 104.5° relative to Hydrogen 1.',
-      shape: 'sphere',
-      position: [1.15, -0.58, 0],
-      rotation: [0, 0, 0],
-      scale: [0.48, 0.48, 0.48],
-      shade: '#A1A1AA',
-      metalness: 0.2,
-      roughness: 0.35,
-      animate: 'bob_y',
-    },
-    {
-      id: 'bond_left',
-      name: 'Covalent Bond (O–H Left)',
-      description: 'Shared electron pair forming a polar covalent sigma bond (95.84 pm length).',
-      shape: 'cylinder',
-      position: [-0.58, -0.19, 0],
-      rotation: [0, 0, -0.96],
-      scale: [0.14, 1.32, 0.14],
-      shade: '#71717A',
-      metalness: 0.4,
-      roughness: 0.4,
-      animate: 'none',
-    },
-    {
-      id: 'bond_right',
-      name: 'Covalent Bond (O–H Right)',
-      description: 'Symmetrical polar covalent sigma bond linking oxygen to the second hydrogen atom.',
-      shape: 'cylinder',
-      position: [0.58, -0.19, 0],
-      rotation: [0, 0, 0.96],
-      scale: [0.14, 1.32, 0.14],
-      shade: '#71717A',
-      metalness: 0.4,
-      roughness: 0.4,
-      animate: 'none',
-    },
-    {
-      id: 'lone_pair_ring',
-      name: 'Lone-Pair Electron Cloud',
-      description: 'Two non-bonding electron pairs above oxygen that exert stronger repulsion than bonding pairs.',
-      shape: 'torus',
-      position: [0, 1.05, 0],
-      rotation: [1.2, 0, 0],
-      scale: [0.75, 0.75, 0.75],
-      shade: '#D4D4D8',
-      metalness: 0.15,
-      roughness: 0.5,
-      opacity: 0.78,
-      animate: 'spin_y',
-    },
-  ],
-  steps: [
-    'Rotate the 3D molecule and click the central Oxygen Atom to inspect its properties.',
-    'Click either Hydrogen Atom and examine the 104.5° polar bond geometry.',
-    'Increase the Exploded View slider to inspect the covalent sigma bonds separately.',
-    'Complete the Viva Knowledge Check below to record verified experiment accuracy.',
-  ],
-  vivaQuestions: [
-    {
-      question: 'Why is the H–O–H bond angle 104.5° instead of the ideal tetrahedral 109.5°?',
-      options: [
-        'Lone-pair to bonding-pair repulsion is stronger than bonding-pair repulsion',
-        'Hydrogen atoms attract each other magnetically',
-        'Oxygen only forms linear sp-hybridized bonds',
-        'Water has no non-bonding electrons',
-      ],
-      correctIndex: 0,
-      explanation: 'Two lone pairs on oxygen occupy more angular space and compress the H–O–H bond angle to 104.5°.',
-    },
-    {
-      question: 'Which atom carries the partial negative charge (δ−) in H2O?',
-      options: ['Hydrogen', 'Oxygen', 'Neither atom is polarized', 'Both carry equal negative charge'],
-      correctIndex: 1,
-      explanation: 'Oxygen has much higher electronegativity (3.44) than Hydrogen (2.20), pulling electron density toward itself.',
-    },
-  ],
-};
 
 function createPartGeometry(shape: Procedural3DPart['shape']): THREE.BufferGeometry {
   switch (shape) {
@@ -196,6 +74,7 @@ function clampMonochromeShade(raw: string): number {
 export function Lab3DAiModelStudio() {
   const { activeUid, pdfs, saveEcosystemRecord, awardXp } = useStudy();
 
+  const [studioEngine, setStudioEngine] = useState<'procedural' | 'trellis'>('trellis');
   const [genMode, setGenMode] = useState<'text' | 'topic' | 'pdf' | 'image'>('text');
   const [prompt, setPrompt] = useState('');
   const [selectedPdfId, setSelectedPdfId] = useState('');
@@ -203,9 +82,9 @@ export function Lab3DAiModelStudio() {
   const [imageMime, setImageMime] = useState('image/png');
   const [imageName, setImageName] = useState('');
 
-  const [blueprint, setBlueprint] = useState<Procedural3DBlueprint>(STARTER_BLUEPRINT);
+  const [blueprint, setBlueprint] = useState<Procedural3DBlueprint | null>(null);
   const [isAiGenerated, setIsAiGenerated] = useState(false);
-  const [modelMeta, setModelMeta] = useState<string>('Starter Interactive Reference');
+  const [modelMeta, setModelMeta] = useState<string>('No Model Loaded');
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -214,7 +93,7 @@ export function Lab3DAiModelStudio() {
   const [playing, setPlaying] = useState(true);
   const [wireframe, setWireframe] = useState(false);
   const [explodeFactor, setExplodeFactor] = useState(0);
-  const [simValues, setSimValues] = useState<Record<string, number>>({ thermal: 35, spin: 30 });
+  const [simValues, setSimValues] = useState<Record<string, number>>({});
   const [selectedPart, setSelectedPart] = useState<Procedural3DPart | null>(null);
   const [arSupported, setArSupported] = useState<boolean | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
@@ -260,16 +139,17 @@ export function Lab3DAiModelStudio() {
 
   // Track real elapsed seconds in active studio session
   useEffect(() => {
+    if (!blueprint) return;
     const id = window.setInterval(() => setElapsedSec((s) => s + 1), 1000);
     return () => window.clearInterval(id);
-  }, [blueprint.title]);
+  }, [blueprint]);
 
   // Build & run Three.js scene whenever blueprint changes
   const [webglRetryNonce, setWebglRetryNonce] = useState(0);
 
   useEffect(() => {
     const container = mountRef.current;
-    if (!container) return;
+    if (!container || !blueprint) return;
 
     const safe = createSafeWebGLRenderer({
       antialias: true,
@@ -565,7 +445,7 @@ export function Lab3DAiModelStudio() {
 
   const handleExport3D = (format: 'glb' | 'gltf' | 'obj') => {
     const group = modelGroupRef.current;
-    if (!group) return;
+    if (!group || !blueprint) return;
     const safeName = (blueprint.title || 'scarvex_model').toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 48);
 
     if (format === 'obj') {
@@ -597,6 +477,7 @@ export function Lab3DAiModelStudio() {
   };
 
   const handleSaveProject = async () => {
+    if (!blueprint) return;
     await saveEcosystemRecord({
       category: 'project',
       title: `3D Model: ${blueprint.title}`,
@@ -608,7 +489,7 @@ export function Lab3DAiModelStudio() {
   };
 
   const vivaMetrics = useMemo(() => {
-    const qs = blueprint.vivaQuestions || [];
+    const qs = blueprint?.vivaQuestions || [];
     let correct = 0;
     let answered = 0;
     qs.forEach((q, idx) => {
@@ -619,9 +500,10 @@ export function Lab3DAiModelStudio() {
     });
     const accuracy = qs.length > 0 ? Math.round((correct / qs.length) * 100) : 0;
     return { total: qs.length, answered, correct, incorrect: answered - correct, accuracy };
-  }, [blueprint.vivaQuestions, vivaAnswers]);
+  }, [blueprint, vivaAnswers]);
 
   const handleSubmitViva = async () => {
+    if (!blueprint) return;
     setVivaSubmitted(true);
     const doneStepsCount = Object.values(completedSteps).filter(Boolean).length;
     if (activeUid) {
@@ -655,6 +537,34 @@ export function Lab3DAiModelStudio() {
 
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#292929] bg-[#111111] p-2">
+        <button
+          type="button"
+          onClick={() => setStudioEngine('trellis')}
+          className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+            studioEngine === 'trellis'
+              ? 'bg-[#FFFFFF] text-[#000000]'
+              : 'text-[#A1A1AA] hover:bg-[#181818] hover:text-[#FFFFFF]'
+          }`}
+        >
+          Microsoft TRELLIS (GPU Engine)
+        </button>
+        <button
+          type="button"
+          onClick={() => setStudioEngine('procedural')}
+          className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+            studioEngine === 'procedural'
+              ? 'bg-[#FFFFFF] text-[#000000]'
+              : 'text-[#A1A1AA] hover:bg-[#181818] hover:text-[#FFFFFF]'
+          }`}
+        >
+          Procedural Studio (Interactive)
+        </button>
+      </div>
+      {studioEngine === 'trellis' ? (
+        <Trellis3DWorkspace contextModule="edu_ai" />
+      ) : (
+      <>
       {/* Generation Controls Card */}
       <div className="rounded-2xl bg-[#111111] border border-[#292929] p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -766,6 +676,16 @@ export function Lab3DAiModelStudio() {
       </div>
 
       {/* Main 3D Viewport + Inspector Split */}
+      {!blueprint ? (
+        <div className="rounded-2xl border border-dashed border-[#292929] bg-[#111111] p-10 text-center space-y-2">
+          <Box className="w-8 h-8 mx-auto text-[#71717A]" />
+          <p className="text-sm font-semibold text-[#FFFFFF]">No 3D Model Loaded</p>
+          <p className="text-xs text-[#A1A1AA] max-w-md mx-auto">
+            Default starter models have been removed. Enter a prompt, topic, PDF, or image above to generate a custom 3D model, or switch to Microsoft TRELLIS.
+          </p>
+        </div>
+      ) : (
+      <>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 rounded-2xl bg-[#111111] border border-[#292929] overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-[#292929] flex flex-wrap items-center justify-between gap-2">
@@ -1038,6 +958,10 @@ export function Lab3DAiModelStudio() {
           )}
         </div>
       </div>
+      </>
+      )}
+      </>
+      )}
     </div>
   );
 }

@@ -1,0 +1,134 @@
+# SCARVEX Universal Messaging Gateway — Production Docker Compose
+# Uses the exact upstream OpenWA repository: https://github.com/rmyndharis/OpenWA (v0.42.0)
+#
+# Profiles:
+#   Default (OpenWA + PostgreSQL): docker compose up -d
+#   With Redis queue/cache:        docker compose --profile redis up -d
+#   With Caddy HTTPS proxy:        docker compose --profile tls up -d
+#   Full production stack:         docker compose --profile redis --profile tls up -d
+#
+# Host requirement: Persistent Linux VPS (2+ vCPU, 4+ GB RAM, Docker Compose v2).
+# Do NOT expose port 2785 publicly; terminate TLS via Caddy / Nginx / Cloudflare Tunnel.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: scarvex-openwa-postgres
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME:-openwa}
+      POSTGRES_USER: ${DATABASE_USERNAME:-openwa}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+    volumes:
+      - openwa-postgres-data:/var/lib/postgresql/data
+    networks:
+      - openwa-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  redis:
+    image: redis:7-alpine
+    container_name: scarvex-openwa-redis
+    profiles: ["redis", "full"]
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env when using redis profile}
+    volumes:
+      - openwa-redis-data:/data
+    networks:
+      - openwa-internal
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  openwa-api:
+    # Default pulls the official OpenWA release image pinned to v0.42.0.
+    # To build directly from cloned upstream source (after running scripts/bootstrap-openwa.sh):
+    #   build:
+    #     context: ./upstream
+    #     dockerfile: Dockerfile
+    image: ${OPENWA_IMAGE:-rmyndharis/openwa:v0.42.0}
+    container_name: scarvex-openwa-api
+    restart: unless-stopped
+    stop_timeout: 90s
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      # Bound to loopback only — expose via Caddy/Nginx HTTPS reverse proxy
+      - "127.0.0.1:${OPENWA_BIND_PORT:-2785}:2785"
+    environment:
+      NODE_ENV: production
+      PORT: "2785"
+      ENGINE_TYPE: ${ENGINE_TYPE:-whatsapp-web.js}
+      DATABASE_TYPE: postgres
+      MAIN_DATABASE_TYPE: ${MAIN_DATABASE_TYPE:-postgres}
+      DATABASE_HOST: postgres
+      DATABASE_PORT: "5432"
+      DATABASE_NAME: ${DATABASE_NAME:-openwa}
+      DATABASE_USERNAME: ${DATABASE_USERNAME:-openwa}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Set DATABASE_PASSWORD in .env}
+      REDIS_ENABLED: ${REDIS_ENABLED:-false}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      OPENWA_API_KEY: ${OPENWA_API_KEY:-}
+      WEBHOOK_SECRET: ${OPENWA_WEBHOOK_SECRET:-}
+      ENABLE_SWAGGER: ${ENABLE_SWAGGER:-false}
+    volumes:
+      - openwa-sessions-data:/app/data
+    networks:
+      - openwa-internal
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:2785/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: scarvex-openwa-caddy
+    profiles: ["tls", "full"]
+    restart: unless-stopped
+    depends_on:
+      openwa-api:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      OPENWA_DOMAIN: ${OPENWA_DOMAIN:?Set OPENWA_DOMAIN in .env for tls profile}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - openwa-caddy-data:/data
+      - openwa-caddy-config:/config
+    networks:
+      - openwa-internal
+
+volumes:
+  openwa-postgres-data:
+  openwa-redis-data:
+  openwa-sessions-data:
+  openwa-caddy-data:
+  openwa-caddy-config:
+
+networks:
+  openwa-internal:
+    driver: bridge

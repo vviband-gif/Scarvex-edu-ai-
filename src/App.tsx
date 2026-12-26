@@ -132,6 +132,12 @@ const AdminControlCenterView = lazy(() =>
   })),
 );
 
+const MessagingGatewayView = lazy(() =>
+  import('./components/messaging/MessagingGatewayView').then((m) => ({
+    default: m.MessagingGatewayView,
+  })),
+);
+
 const AiBrainHubView = lazy(() =>
   import('./components/v21/AiBrainHubView').then((m) => ({
     default: m.AiBrainHubView,
@@ -314,6 +320,7 @@ const VALID_SECTIONS: NavSection[] = [
   'music_studio',
   'connect',
   'lab3d',
+  'ar_lab',
   'vr_lab',
   'podcast_studio',
   'story_video_studio',
@@ -349,6 +356,16 @@ const VALID_SECTIONS: NavSection[] = [
   'marketplace',
   'legal',
   'admin',
+  'messaging_gateway',
+  'comm_whatsapp_connect',
+  'comm_student_notifications',
+  'comm_parent_communication',
+  'comm_teacher_communication',
+  'comm_class_announcements',
+  'comm_ai_assistant',
+  'comm_templates',
+  'comm_history',
+  'comm_settings',
   'settings',
 ];
 
@@ -815,6 +832,7 @@ function ScarvexWorkspace() {
           </div>
         )}
 
+        <ErrorBoundary variant="panel" resetKey={activeSection}>
         {activeSection === 'dashboard' && (
           <DashboardView
             viewport={viewport}
@@ -1183,6 +1201,23 @@ function ScarvexWorkspace() {
         )}
 
         {[
+          'messaging_gateway',
+          'comm_whatsapp_connect',
+          'comm_student_notifications',
+          'comm_parent_communication',
+          'comm_teacher_communication',
+          'comm_class_announcements',
+          'comm_ai_assistant',
+          'comm_templates',
+          'comm_history',
+          'comm_settings',
+        ].includes(activeSection) && (
+          <Suspense fallback={<WorkspaceSkeleton title="SCARVEX Communication Hub" />}>
+            <MessagingGatewayView initialSection={activeSection} />
+          </Suspense>
+        )}
+
+        {[
           'homework',
           'planner',
           'progress',
@@ -1202,6 +1237,7 @@ function ScarvexWorkspace() {
             onOpenOnboarding={() => setRevisitOnboarding(true)}
           />
         )}
+        </ErrorBoundary>
       </AppShell>
 
           <BadgeUnlockModal onViewCollection={() => setActiveSection('achievements')} />

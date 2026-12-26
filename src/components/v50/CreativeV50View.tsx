@@ -30,6 +30,7 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
+import { Trellis3DWorkspace } from '../trellis/Trellis3DWorkspace';
 
 type CreativeTab =
   | 'course'
@@ -41,7 +42,8 @@ type CreativeTab =
   | 'pres_3d'
   | 'flashcards'
   | 'illustration'
-  | 'game_builder';
+  | 'game_builder'
+  | 'trellis_3d';
 
 const CREATIVE_TABS: Array<{ id: CreativeTab; label: string; badge: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'course', label: 'Course Creator', badge: '#31', icon: BookOpen },
@@ -54,6 +56,7 @@ const CREATIVE_TABS: Array<{ id: CreativeTab; label: string; badge: string; icon
   { id: 'flashcards', label: 'Flashcard Designer', badge: '#38', icon: Layers },
   { id: 'illustration', label: 'Textbook Figure', badge: '#39', icon: ImageIcon },
   { id: 'game_builder', label: 'Learning Game', badge: '#40', icon: Gamepad2 },
+  { id: 'trellis_3d', label: 'TRELLIS 3D Engine', badge: '3D', icon: Box },
 ];
 
 interface Slide3DItem {
@@ -1341,6 +1344,10 @@ export function CreativeV50View() {
             );
           })()}
         </div>
+      )}
+
+      {tab === 'trellis_3d' && (
+        <Trellis3DWorkspace contextModule="scarvex_build" heading="Microsoft TRELLIS 3D Engine — SCARVEX Build" />
       )}
     </div>
   );

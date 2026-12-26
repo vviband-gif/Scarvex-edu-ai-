@@ -19,16 +19,19 @@ import {
   computeExperimentMetrics,
 } from '../../lib/lab3dCatalog';
 import { Lab3DViewport } from './Lab3DViewport';
+import { Cc0AssetLibraryPanel } from './Cc0AssetLibraryPanel';
 import {
   attachWebGLContextListeners,
   createSafeRoomEnvironment,
   createSafeWebGLRenderer,
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
+import { buildBuiltinLicense } from '../../lib/cc0License';
 import type { Lab3DModelAsset, LabSubjectId } from '../../types/lab3d';
 
 interface Lab3DModelLibraryViewProps {
   onLaunchExperiment: (experimentId: string) => void;
+  onOpenAiStudio?: () => void;
 }
 
 const MAX_GLB_BYTES = 15 * 1024 * 1024; // 15 MB client safety cap
@@ -263,7 +266,11 @@ function CustomGltfInspector({
   );
 }
 
-export function Lab3DModelLibraryView({ onLaunchExperiment }: Lab3DModelLibraryViewProps) {
+export function Lab3DModelLibraryView({
+  onLaunchExperiment,
+  onOpenAiStudio,
+}: Lab3DModelLibraryViewProps) {
+  const [libraryMode, setLibraryMode] = useState<'cc0' | 'builtin'>('cc0');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<LabSubjectId | 'all'>('all');
   const [selectedModel, setSelectedModel] = useState<Lab3DModelAsset>(LAB_3D_MODELS[0]);
@@ -293,6 +300,11 @@ export function Lab3DModelLibraryView({ onLaunchExperiment }: Lab3DModelLibraryV
     [selectedModel, simTime],
   );
 
+  const selectedLicense = useMemo(
+    () => buildBuiltinLicense(selectedModel.experimentId),
+    [selectedModel.experimentId],
+  );
+
   const handleUploadModel = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setUploadError(null);
     const file = e.target.files?.[0];
@@ -320,165 +332,200 @@ export function Lab3DModelLibraryView({ onLaunchExperiment }: Lab3DModelLibraryV
 
   return (
     <div className="space-y-4">
-      {/* Header & Local GLB Upload */}
-      <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-[#FFFFFF]" />
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
-              Interactive 3D Scientific Model Library
-            </h2>
-          </div>
-          <p className="text-xs text-[var(--text-muted)]">
-            Inspect {LAB_3D_MODELS.length} built-in multi-part scientific 3D models or inspect your own local{' '}
-            <code className="text-[#FFFFFF]">.glb</code> / <code className="text-[#FFFFFF]">.gltf</code> file safely in-browser.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".glb,.gltf"
-            onChange={(e) => void handleUploadModel(e)}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="px-3 py-2 rounded-xl bg-[#FFFFFF] text-[#000000] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#E4E4E7]"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Inspect Local .GLB / .GLTF
-          </button>
-        </div>
+      {/* Library Mode Switcher — Strictly Monochrome */}
+      <div className="rounded-2xl border border-[#27272A] bg-[#111113] p-1.5 inline-flex items-center gap-1 flex-wrap">
+        <button
+          type="button"
+          onClick={() => setLibraryMode('cc0')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+            libraryMode === 'cc0'
+              ? 'bg-[#FFFFFF] text-[#000000]'
+              : 'text-[#A1A1AA] hover:text-[#FFFFFF]'
+          }`}
+        >
+          CC0 Asset Library (Poly Haven · ambientCG · Kenney)
+        </button>
+        <button
+          type="button"
+          onClick={() => setLibraryMode('builtin')}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-colors ${
+            libraryMode === 'builtin'
+              ? 'bg-[#FFFFFF] text-[#000000]'
+              : 'text-[#A1A1AA] hover:text-[#FFFFFF]'
+          }`}
+        >
+          Built-in 3D Labs ({LAB_3D_MODELS.length} · Non-CC0)
+        </button>
       </div>
 
-      {uploadError && (
-        <div className="rounded-xl bg-[#222222] border border-[#808080] px-4 py-2.5 text-xs text-[#FFFFFF]">
-          {uploadError}
-        </div>
-      )}
-
-      {customFile && (
-        <CustomGltfInspector
-          buffer={customFile.buffer}
-          fileName={customFile.name}
-          onClose={() => setCustomFile(null)}
-        />
-      )}
-
-      {/* Split Inspector + Catalog Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Live 3D Model Stage */}
-        <div className="lg:col-span-7 space-y-3">
-          <div className="rounded-2xl overflow-hidden border border-[var(--border-hairline)] bg-[#111111]">
-            <Lab3DViewport
-              sceneFamily={selectedModel.sceneFamily}
-              experimentTitle={selectedModel.name}
-              params={selectedModel.defaultParams}
-              playing={playing}
-              speed={speed}
-              metrics={previewTelemetry.metrics}
-              onTogglePlay={() => setPlaying((p) => !p)}
-              onReset={() => setSimTime(0)}
-              onStep={() => setSimTime((t) => t + 0.25)}
-              onSpeedChange={setSpeed}
-              onSimTimeTick={setSimTime}
-            />
-          </div>
-
+      {libraryMode === 'cc0' ? (
+        <Cc0AssetLibraryPanel onOpenAiStudio={onOpenAiStudio} />
+      ) : (
+        <div className="space-y-4">
+          {/* Header & Local GLB Upload */}
           <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#D0D0D0]">
-                  {LAB_SUBJECT_MAP[selectedModel.category]?.name}
-                </span>
-                <span className="text-[10px] font-mono text-[var(--text-muted)]">
-                  · {selectedModel.partsCount} 3D parts · {selectedModel.difficulty}
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Layers className="w-4 h-4 text-[#FFFFFF]" />
+                <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                  Interactive 3D Scientific Model Library
+                </h2>
+                <span className="px-2 py-0.5 rounded border border-[#52525B] bg-[#18181B] text-[10px] font-mono uppercase text-[#FFFFFF]">
+                  SCARVEX Built-in · Not CC0
                 </span>
               </div>
-              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                {selectedModel.name}
-              </h3>
-              <p className="text-xs text-[var(--text-secondary)]">{selectedModel.summary}</p>
+              <p className="text-xs text-[var(--text-muted)]">
+                Inspect {LAB_3D_MODELS.length} built-in multi-part scientific 3D models or inspect your own local{' '}
+                <code className="text-[#FFFFFF]">.glb</code> / <code className="text-[#FFFFFF]">.gltf</code> file safely in-browser.
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onLaunchExperiment(selectedModel.experimentId)}
-              className="px-3.5 py-2 rounded-xl bg-[#FFFFFF] text-[#000000] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#E4E4E7] shrink-0"
-            >
-              Open Full Lab
-              <ArrowUpRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
 
-        {/* Searchable Model Browser */}
-        <div className="lg:col-span-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <div className="flex items-center gap-2">
               <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search 3D models (heart, DNA, rover...)"
-                className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] pl-8 pr-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#FFFFFF]"
+                ref={fileInputRef}
+                type="file"
+                accept=".glb,.gltf"
+                onChange={(e) => void handleUploadModel(e)}
+                className="hidden"
               />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="px-3 py-2 rounded-xl bg-[#FFFFFF] text-[#000000] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#E4E4E7]"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Inspect Local .GLB / .GLTF
+              </button>
             </div>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value as LabSubjectId | 'all')}
-              className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#FFFFFF]"
-            >
-              <option value="all">All Labs</option>
-              {LAB_SUBJECTS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.shortName}
-                </option>
-              ))}
-            </select>
           </div>
 
-          <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-            {filteredModels.map((model) => {
-              const active = model.id === selectedModel.id;
-              const subj = LAB_SUBJECT_MAP[model.category];
-              return (
+          {uploadError && (
+            <div className="rounded-xl bg-[#222222] border border-[#808080] px-4 py-2.5 text-xs text-[#FFFFFF]">
+              {uploadError}
+            </div>
+          )}
+
+          {customFile && (
+            <CustomGltfInspector
+              buffer={customFile.buffer}
+              fileName={customFile.name}
+              onClose={() => setCustomFile(null)}
+            />
+          )}
+
+          {/* Split Inspector + Catalog Grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Live 3D Model Stage */}
+            <div className="lg:col-span-7 space-y-3">
+              <div className="rounded-2xl overflow-hidden border border-[var(--border-hairline)] bg-[#111111]">
+                <Lab3DViewport
+                  sceneFamily={selectedModel.sceneFamily}
+                  experimentTitle={selectedModel.name}
+                  params={selectedModel.defaultParams}
+                  playing={playing}
+                  speed={speed}
+                  metrics={previewTelemetry.metrics}
+                  onTogglePlay={() => setPlaying((p) => !p)}
+                  onReset={() => setSimTime(0)}
+                  onStep={() => setSimTime((t) => t + 0.25)}
+                  onSpeedChange={setSpeed}
+                  onSimTimeTick={setSimTime}
+                />
+              </div>
+
+              <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[10px] font-mono uppercase tracking-wider text-[#D0D0D0]">
+                      {LAB_SUBJECT_MAP[selectedModel.category]?.name}
+                    </span>
+                    <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                      · {selectedModel.partsCount} 3D parts · {selectedModel.difficulty} · {selectedLicense.licenseName}
+                    </span>
+                  </div>
+                  <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                    {selectedModel.name}
+                  </h3>
+                  <p className="text-xs text-[var(--text-secondary)]">{selectedModel.summary}</p>
+                </div>
                 <button
-                  key={model.id}
                   type="button"
-                  onClick={() => setSelectedModel(model)}
-                  className={`w-full text-left rounded-xl border p-3 transition-colors ${
-                    active
-                      ? 'border-[#FFFFFF] bg-[#222222]'
-                      : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:border-[#52525B]'
-                  }`}
+                  onClick={() => onLaunchExperiment(selectedModel.experimentId)}
+                  className="px-3.5 py-2 rounded-xl bg-[#FFFFFF] text-[#000000] text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-[#E4E4E7] shrink-0"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-[var(--text-primary)]">
-                      {model.name}
-                    </span>
-                    <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
-                      {model.partsCount} parts
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2">
-                    {model.summary}
-                  </p>
-                  <div className="flex items-center justify-between mt-2">
-                    <span className="text-[10px] font-mono text-[#D0D0D0]">
-                      {subj?.shortName || model.category}
-                    </span>
-                    <span className="text-[10px] text-[var(--text-muted)]">{model.difficulty}</span>
-                  </div>
+                  Open Full Lab
+                  <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
-              );
-            })}
+              </div>
+            </div>
+
+            {/* Searchable Model Browser */}
+            <div className="lg:col-span-5 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-hairline)] p-4 space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Search 3D models (heart, DNA, rover...)"
+                    className="w-full rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] pl-8 pr-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#FFFFFF]"
+                  />
+                </div>
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as LabSubjectId | 'all')}
+                  className="rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#FFFFFF]"
+                >
+                  <option value="all">All Labs</option>
+                  {LAB_SUBJECTS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.shortName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
+                {filteredModels.map((model) => {
+                  const active = model.id === selectedModel.id;
+                  const subj = LAB_SUBJECT_MAP[model.category];
+                  return (
+                    <button
+                      key={model.id}
+                      type="button"
+                      onClick={() => setSelectedModel(model)}
+                      className={`w-full text-left rounded-xl border p-3 transition-colors ${
+                        active
+                          ? 'border-[#FFFFFF] bg-[#222222]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-elevated)] hover:border-[#52525B]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-[var(--text-primary)]">
+                          {model.name}
+                        </span>
+                        <span className="text-[10px] font-mono text-[var(--text-muted)] shrink-0">
+                          {model.partsCount} parts
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--text-secondary)] mt-1 line-clamp-2">
+                        {model.summary}
+                      </p>
+                      <div className="flex items-center justify-between mt-2">
+                        <span className="text-[10px] font-mono text-[#D0D0D0]">
+                          {subj?.shortName || model.category}
+                        </span>
+                        <span className="text-[10px] text-[var(--text-muted)]">{model.difficulty}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

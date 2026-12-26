@@ -10,6 +10,7 @@ import {
   validateAndNormalizePhone,
 } from './serverPhoneCountries.ts';
 import { assertSafePublicUrl, getClientIp } from './serverSecurity.ts';
+import { validateStrictObject } from './serverAuthSecurity.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1167,14 +1168,23 @@ export function registerPhoneAuthRoutes(app: express.Express) {
   });
 
   app.post('/api/auth/phone/send-otp', async (req, res) => {
-    const phoneInput = typeof req.body?.phone === 'string' ? req.body.phone.slice(0, 32) : '';
-    const countryIso =
-      typeof req.body?.countryIso === 'string'
-        ? req.body.countryIso.slice(0, 8)
-        : DEFAULT_PHONE_COUNTRY_ISO;
-    const rawPurpose = typeof req.body?.purpose === 'string' ? req.body.purpose : 'login';
-    const purpose: OtpPurpose =
-      rawPurpose === 'signup' || rawPurpose === 'link' ? rawPurpose : 'login';
+    const validated = validateStrictObject<{
+      phone: string;
+      countryIso?: string;
+      purpose?: OtpPurpose;
+    }>(req.body, {
+      phone: { type: 'string', required: true, minLength: 4, maxLength: 32 },
+      countryIso: { type: 'string', required: false, minLength: 2, maxLength: 8, pattern: /^[A-Za-z]{2,8}$/ },
+      purpose: { type: 'string', required: false, enum: ['login', 'signup', 'link'] },
+    });
+    if (!validated.ok) {
+      res.status(validated.status).json({ ok: false, error: validated.error, fields: validated.fields });
+      return;
+    }
+
+    const phoneInput = validated.value.phone;
+    const countryIso = validated.value.countryIso || DEFAULT_PHONE_COUNTRY_ISO;
+    const purpose: OtpPurpose = validated.value.purpose || 'login';
 
     let callerUid: string | null = null;
     const authHeader = req.headers.authorization || '';
@@ -1201,14 +1211,26 @@ export function registerPhoneAuthRoutes(app: express.Express) {
   });
 
   app.post('/api/auth/phone/verify-otp', async (req, res) => {
-    const challengeId =
-      typeof req.body?.challengeId === 'string' ? req.body.challengeId.slice(0, 80) : '';
-    const phoneInput = typeof req.body?.phone === 'string' ? req.body.phone.slice(0, 32) : '';
-    const countryIso =
-      typeof req.body?.countryIso === 'string'
-        ? req.body.countryIso.slice(0, 8)
-        : DEFAULT_PHONE_COUNTRY_ISO;
-    const code = typeof req.body?.code === 'string' ? req.body.code.slice(0, 12) : '';
+    const validated = validateStrictObject<{
+      challengeId: string;
+      phone: string;
+      countryIso?: string;
+      code: string;
+    }>(req.body, {
+      challengeId: { type: 'string', required: true, minLength: 4, maxLength: 80 },
+      phone: { type: 'string', required: true, minLength: 4, maxLength: 32 },
+      countryIso: { type: 'string', required: false, minLength: 2, maxLength: 8, pattern: /^[A-Za-z]{2,8}$/ },
+      code: { type: 'string', required: true, minLength: 4, maxLength: 12, pattern: /^\d{4,8}$/ },
+    });
+    if (!validated.ok) {
+      res.status(validated.status).json({ ok: false, error: validated.error, fields: validated.fields });
+      return;
+    }
+
+    const challengeId = validated.value.challengeId;
+    const phoneInput = validated.value.phone;
+    const countryIso = validated.value.countryIso || DEFAULT_PHONE_COUNTRY_ISO;
+    const code = validated.value.code;
 
     let callerUid: string | null = null;
     const authHeader = req.headers.authorization || '';
@@ -1244,10 +1266,20 @@ export function registerPhoneAuthRoutes(app: express.Express) {
       return;
     }
 
-    const verificationProof =
-      typeof req.body?.verificationProof === 'string' ? req.body.verificationProof.slice(0, 1024) : '';
-    const expectedPhoneE164 =
-      typeof req.body?.phoneE164 === 'string' ? req.body.phoneE164.slice(0, 32) : undefined;
+    const validated = validateStrictObject<{
+      verificationProof: string;
+      phoneE164?: string;
+    }>(req.body, {
+      verificationProof: { type: 'string', required: true, minLength: 10, maxLength: 1024 },
+      phoneE164: { type: 'string', required: false, minLength: 6, maxLength: 32 },
+    });
+    if (!validated.ok) {
+      res.status(validated.status).json({ ok: false, error: validated.error, fields: validated.fields });
+      return;
+    }
+
+    const verificationProof = validated.value.verificationProof;
+    const expectedPhoneE164 = validated.value.phoneE164;
 
     const result = engine.consumeVerificationProof({
       verificationProof,
@@ -1304,10 +1336,14 @@ export function registerPhoneAuthRoutes(app: express.Express) {
       return;
     }
 
-    const countryIso =
-      typeof req.body?.countryIso === 'string'
-        ? req.body.countryIso.slice(0, 8)
-        : DEFAULT_PHONE_COUNTRY_ISO;
+    const validated = validateStrictObject<{ countryIso?: string }>(req.body ?? {}, {
+      countryIso: { type: 'string', required: false, minLength: 2, maxLength: 8, pattern: /^[A-Za-z]{2,8}$/ },
+    });
+    if (!validated.ok) {
+      res.status(validated.status).json({ ok: false, error: validated.error, fields: validated.fields });
+      return;
+    }
+    const countryIso = validated.value.countryIso || DEFAULT_PHONE_COUNTRY_ISO;
 
     const reg = engine.registerPhoneForUid({
       uid: verified.uid,

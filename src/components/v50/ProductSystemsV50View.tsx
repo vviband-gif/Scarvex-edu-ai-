@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   BarChart3,
+  Box,
   Briefcase,
   Building2,
   Code2,
@@ -11,11 +12,13 @@ import {
 import { useStudy } from '../../context/StudyContext';
 import { v50Get, v50Post, type V50ApiMeta } from '../../lib/v50Client';
 import { loadV50Store, saveV50Store, type V50StoreState } from '../../lib/v50Store';
+import { Trellis3DWorkspace } from '../trellis/Trellis3DWorkspace';
 
-type ProductTab = 'career' | 'insights' | 'institution' | 'developers';
+type ProductTab = 'career' | 'insights' | 'institution' | 'developers' | 'trellis_3d';
 
 const SANDBOX_ENDPOINTS = [
   '/api/v50/capabilities',
+  '/api/v1/3d/health',
   '/api/v50/cloud/telemetry',
   '/api/v50/connect/rooms',
   '/api/v50/connect/office-hours',
@@ -222,6 +225,7 @@ export function ProductSystemsV50View() {
     { id: 'insights', label: 'SCARVEX INSIGHTS', subtitle: 'Analytics, Reports & Progress AI', icon: BarChart3 },
     { id: 'institution', label: 'SCARVEX INSTITUTION', subtitle: 'Schools, Classes & Admin RBAC', icon: Building2 },
     { id: 'developers', label: 'SCARVEX DEVELOPERS', subtitle: 'OpenAPI 3.1, Guides & Sandbox', icon: Code2 },
+    { id: 'trellis_3d', label: 'TRELLIS 3D BUILD', subtitle: 'Text/Image-to-3D GPU Adapter', icon: Box },
   ];
 
   return (
@@ -238,7 +242,7 @@ export function ProductSystemsV50View() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         {TABS.map((item) => {
           const Icon = item.icon;
           const active = tab === item.id;
@@ -583,6 +587,10 @@ export function ProductSystemsV50View() {
             )}
           </div>
         </div>
+      )}
+
+      {tab === 'trellis_3d' && (
+        <Trellis3DWorkspace contextModule="scarvex_build" heading="Microsoft TRELLIS 3D Engine — SCARVEX Build" />
       )}
     </div>
   );

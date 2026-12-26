@@ -40,6 +40,7 @@ import {
   type V50EngPortfolioItem,
   type V50StoreState,
 } from '../../lib/v50Store';
+import { Trellis3DWorkspace } from '../trellis/Trellis3DWorkspace';
 
 type EngTab =
   | 'robot_arch'
@@ -51,7 +52,8 @@ type EngTab =
   | 'sensors'
   | 'playground'
   | 'troubleshoot'
-  | 'portfolio';
+  | 'portfolio'
+  | 'trellis_3d';
 
 const ENG_TABS: Array<{ id: EngTab; label: string; badge: string; icon: React.ComponentType<{ className?: string }> }> = [
   { id: 'robot_arch', label: 'Robot Architecture', badge: '#21', icon: Bot },
@@ -64,6 +66,7 @@ const ENG_TABS: Array<{ id: EngTab; label: string; badge: string; icon: React.Co
   { id: 'playground', label: 'Robotics Playground', badge: '#28', icon: Code2 },
   { id: 'troubleshoot', label: 'Hardware Troubleshooter', badge: '#29', icon: Wrench },
   { id: 'portfolio', label: 'Engineering Portfolio', badge: '#30', icon: FolderKanban },
+  { id: 'trellis_3d', label: 'TRELLIS 3D Engine', badge: '3D', icon: Box },
 ];
 
 interface ComponentCatalogItem {
@@ -1247,6 +1250,10 @@ export function EngineeringV50View() {
             ))}
           </div>
         </div>
+      )}
+
+      {tab === 'trellis_3d' && (
+        <Trellis3DWorkspace contextModule="scarvex_labs" heading="Microsoft TRELLIS 3D Engine — SCARVEX LABS" />
       )}
     </div>
   );

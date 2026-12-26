@@ -3313,6 +3313,146 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if false;
     }
+
+    // Microsoft TRELLIS Validation Blueprints (Anti-Update-Gap)
+    function isValidTrellisCheckpoint(ckpt) {
+      return ckpt in [
+        'TRELLIS-image-large',
+        'TRELLIS-text-xlarge',
+        'TRELLIS-text-large',
+        'TRELLIS-text-base'
+      ];
+    }
+
+    function isValidTrellisProject(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'description', 'provider', 'mode', 'contextModule',
+          'checkpoint', 'outputFormat', 'status', 'prompt', 'modelStoragePath',
+          'inputImageStoragePath', 'outputUrl', 'lastJobId', 'licenseNote',
+          'tags', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'description', 'provider', 'mode', 'contextModule',
+          'checkpoint', 'outputFormat', 'status', 'prompt', 'modelStoragePath',
+          'inputImageStoragePath', 'outputUrl', 'lastJobId', 'licenseNote',
+          'tags', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.description, 0, 600)
+        && data.provider == 'microsoft-trellis'
+        && data.mode in ['text_to_3d', 'image_to_3d']
+        && data.contextModule in ['edu_ai', 'scarvex_labs', 'scarvex_build']
+        && isValidTrellisCheckpoint(data.checkpoint)
+        && data.outputFormat in ['glb', 'obj', 'ply']
+        && data.status in ['draft_awaiting_backend', 'queued', 'processing', 'ready', 'failed']
+        && isValidString(data.prompt, 0, 800)
+        && isValidString(data.modelStoragePath, 0, 260)
+        && isValidString(data.inputImageStoragePath, 0, 260)
+        && isValidString(data.outputUrl, 0, 500)
+        && isValidString(data.lastJobId, 0, 128)
+        && isValidString(data.licenseNote, 0, 260)
+        && isValidStringList(data.tags, 10)
+        && data.createdAtMs is int
+        && data.updatedAtMs is int
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTrellisJob(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'provider', 'mode', 'contextModule', 'status', 'checkpoint',
+          'outputFormat', 'promptSummary', 'projectTitle', 'projectId',
+          'statusMessage', 'outputUrl', 'storagePath', 'errorMessage',
+          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'provider', 'mode', 'contextModule', 'status', 'checkpoint',
+          'outputFormat', 'promptSummary', 'projectTitle', 'projectId',
+          'statusMessage', 'outputUrl', 'storagePath', 'errorMessage',
+          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && data.provider == 'microsoft-trellis'
+        && data.mode in ['text_to_3d', 'image_to_3d']
+        && data.contextModule in ['edu_ai', 'scarvex_labs', 'scarvex_build']
+        && data.status in ['backend_unavailable', 'queued', 'processing', 'succeeded', 'failed', 'cancelled']
+        && isValidTrellisCheckpoint(data.checkpoint)
+        && data.outputFormat in ['glb', 'obj', 'ply']
+        && isValidString(data.promptSummary, 0, 240)
+        && isValidString(data.projectTitle, 0, 120)
+        && isValidString(data.projectId, 0, 128)
+        && isValidString(data.statusMessage, 0, 240)
+        && isValidString(data.outputUrl, 0, 500)
+        && isValidString(data.storagePath, 0, 260)
+        && isValidString(data.errorMessage, 0, 260)
+        && data.createdAtMs is int
+        && data.updatedAtMs is int
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 49. Owner-Scoped Microsoft TRELLIS 3D Projects
+    match /users/{userId}/trellis_projects/{projectId} {
+      allow get: if isValidId(userId) && isValidId(projectId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && request.query.limit <= 50 && (
+        (userId == request.auth.uid && resource.data.ownerId == request.auth.uid)
+        || isAdmin()
+      );
+      allow create: if isValidId(userId)
+        && isValidId(projectId)
+        && isVerifiedOwner(userId)
+        && isValidTrellisProject(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(projectId)
+        && isVerifiedOwner(userId)
+        && isValidTrellisProject(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'status', 'prompt', 'outputUrl',
+          'lastJobId', 'tags', 'updatedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(projectId) && (isVerifiedOwner(userId) || isAdmin());
+    }
+
+    // 50. Owner-Scoped Microsoft TRELLIS 3D Generation Jobs History
+    match /users/{userId}/trellis_jobs/{jobId} {
+      allow get: if isValidId(userId) && isValidId(jobId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && request.query.limit <= 50 && (
+        (userId == request.auth.uid && resource.data.ownerId == request.auth.uid)
+        || isAdmin()
+      );
+      allow create: if isValidId(userId)
+        && isValidId(jobId)
+        && isVerifiedOwner(userId)
+        && isValidTrellisJob(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidId(jobId)
+        && isVerifiedOwner(userId)
+        && isValidTrellisJob(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time
+        && existing().status in ['queued', 'processing']
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'statusMessage', 'outputUrl', 'storagePath',
+          'errorMessage', 'updatedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isValidId(jobId) && (isVerifiedOwner(userId) || isAdmin());
+    }
   }
 }
+
 

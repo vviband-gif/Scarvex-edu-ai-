@@ -1,65 +1,35 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlarmClock,
-  Atom,
-  Award,
-  BadgeCheck,
-  BarChart3,
+  ArrowLeft,
+  ArrowRight,
   Bell,
-  BookMarked,
-  BookOpen,
-  Bot,
-  Brain,
-  Calendar,
-  CalendarClock,
-  Check,
+  ChevronsDownUp,
+  ChevronsUpDown,
   ClipboardCheck,
-  Code2,
-  Compass,
-  Eye,
-  FileCheck2,
-  FileText,
-  Film,
-  FlaskConical,
-  FolderKanban,
-  Gamepad2,
   GraduationCap,
-  Headphones,
-  HelpCircle,
   Home,
   Keyboard,
-  Languages,
-  Layers,
   LayoutGrid,
   Lock,
   LogOut,
+  Menu,
   Mic,
   Moon,
-  Music,
-  NotebookPen,
   PanelLeftClose,
   PanelLeftOpen,
-  PenTool,
   RefreshCw,
-  Scale,
   School,
   Search,
   Settings,
-  ShieldAlert,
-  ShieldCheck,
-  ShoppingBag,
   Sparkles,
   Star,
   Sun,
-  TrendingUp,
   Trophy,
   User,
-  Users,
-  Video,
-  Wifi,
   WifiOff,
   Wind,
   X,
+  Bot,
 } from 'lucide-react';
 import { AnimatePresence, motion, useDragControls } from 'motion/react';
 import { useStudy } from '../context/StudyContext';
@@ -69,11 +39,21 @@ import {
   isEditableTarget,
 } from '../lib/keyboardShortcuts';
 import {
-  FEATURE_HUB_CATEGORIES,
   FEATURE_HUB_MODULES,
-  type FeatureHubCategory,
 } from '../lib/moduleRegistry';
 import { loadUserSongs } from '../lib/musicStore';
+import {
+  ALL_NAV_ITEMS,
+  type NavCategoryId,
+  type NavIconComponent,
+  filterVisibleCategories,
+  findCategoryForSection,
+  findNavItem,
+  loadExpandedCategories,
+  matchesNavQuery,
+  normalizeNavSection,
+  saveExpandedCategories,
+} from '../lib/navigationConfig';
 import {
   readFavoriteModules,
   readRecentModules,
@@ -84,6 +64,7 @@ import type { StudySongRecord } from '../types/music';
 import { NavSection, ViewportMode } from '../types/study';
 import { AppFooterAttribution, SidebarSocialLinks } from './BrandAttribution';
 import { KeyboardShortcutsModal } from './KeyboardShortcutsModal';
+import { CategoryNavAccordion } from './navigation/CategoryNavAccordion';
 import { ProfilePictureModal } from './ProfilePictureModal';
 import { PWAInstallButton } from './PWAInstallButton';
 import { SidebarMasterProgressWidget } from './SidebarMasterProgressWidget';
@@ -91,92 +72,20 @@ import { UserAvatar } from './UserAvatar';
 
 export const SCARVEX_LOGO_URL = '/logo.png';
 
-type NavPillar = 'overview' | 'learn' | 'practice' | 'grow' | 'connect';
-
 interface NavItem {
   id: NavSection;
   label: string;
-  group: NavPillar;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  group: NavCategoryId;
+  icon: NavIconComponent;
 }
 
-export const NAV_ITEMS: NavItem[] = [
-  // OVERVIEW
-  { id: 'dashboard', label: 'Dashboard', group: 'overview', icon: Home },
-
-  // LEARN — AI Brain, Voice Tutor, PDF Lab, Study Lab, 3D Virtual Labs
-  { id: 'ai_brain', label: 'AI Brain & Agents', group: 'learn', icon: Brain },
-  { id: 'assistant', label: 'Voice & AI Tutor', group: 'learn', icon: Bot },
-  { id: 'pdf', label: 'PDF Lab', group: 'learn', icon: FileText },
-  { id: 'study_tools_v21', label: 'Study Lab', group: 'learn', icon: FlaskConical },
-  { id: 'lab3d', label: '3D Virtual Labs', group: 'learn', icon: Atom },
-  { id: 'ar_lab', label: 'AR Lab', group: 'learn', icon: Compass },
-  { id: 'vr_lab', label: 'VR Experience Lab', group: 'learn', icon: Eye },
-  { id: 'study', label: 'Study Hub', group: 'learn', icon: BookOpen },
-  { id: 'notes', label: 'Study Notes', group: 'learn', icon: NotebookPen },
-  { id: 'notebooks', label: 'AI Notebooks', group: 'learn', icon: BookMarked },
-  { id: 'v50_brain', label: 'SCARVEX Brain', group: 'learn', icon: Brain },
-  { id: 'v50_knowledge', label: 'Knowledge Hub', group: 'learn', icon: BookOpen },
-  { id: 'v40_ai', label: 'AI Command', group: 'learn', icon: Brain },
-  { id: 'v40_edu', label: 'Curriculum Engine', group: 'learn', icon: BookOpen },
-  { id: 'v40_robotics', label: 'Robotics & Circuits', group: 'learn', icon: Bot },
-  { id: 'v30_ai', label: 'AI Agents & Debate', group: 'learn', icon: Brain },
-  { id: 'v30_labs', label: 'Virtual Labs', group: 'learn', icon: FlaskConical },
-  { id: 'v30_student', label: 'Student Mentor', group: 'learn', icon: GraduationCap },
-  { id: 'v22_ai', label: 'AI Studio', group: 'learn', icon: Sparkles },
-  { id: 'podcast_studio', label: 'Podcast Studio', group: 'learn', icon: Headphones },
-  { id: 'story_video_studio', label: 'Story & Video', group: 'learn', icon: Film },
-  { id: 'music_studio', label: 'Music Studio', group: 'learn', icon: Music },
-  { id: 'homework', label: 'Homework Helper', group: 'learn', icon: HelpCircle },
-  { id: 'galaxy', label: 'Knowledge Galaxy', group: 'learn', icon: Compass },
-  { id: 'study_twin', label: 'AI Study Twin', group: 'learn', icon: Sparkles },
-
-  // PRACTICE — Flashcard Studio, Quiz Engine, Paper Correction, Coding Playground
-  { id: 'flashcards', label: 'Flashcard Studio', group: 'practice', icon: Layers },
-  { id: 'quizzes', label: 'Quiz Engine', group: 'practice', icon: ClipboardCheck },
-  { id: 'paper_correction', label: 'Paper Correction', group: 'practice', icon: FileCheck2 },
-  { id: 'coding', label: 'Coding Playground', group: 'practice', icon: Code2 },
-  { id: 'whiteboard', label: 'Whiteboard Studio', group: 'practice', icon: PenTool },
-  { id: 'language', label: 'Language Coach', group: 'practice', icon: Languages },
-  { id: 'games', label: 'Brain Games', group: 'practice', icon: Gamepad2 },
-  { id: 'v50_engineering', label: 'Engineering Lab', group: 'practice', icon: Bot },
-  { id: 'v50_creative', label: 'Creative Suite', group: 'practice', icon: Sparkles },
-  { id: 'v40_creative', label: 'Media Studio', group: 'practice', icon: Sparkles },
-  { id: 'v30_creative', label: 'Production Studio', group: 'practice', icon: Sparkles },
-  { id: 'v22_creative', label: 'Creative Studio', group: 'practice', icon: LayoutGrid },
-  { id: 'projects', label: 'Projects Studio', group: 'practice', icon: FolderKanban },
-
-  // GROW — Study Planner, 84-Day Heatmap, Badges, Leaderboard, Master Certificate
-  { id: 'planner', label: 'Study Planner', group: 'grow', icon: Calendar },
-  { id: 'progress', label: '84-Day Heatmap', group: 'grow', icon: TrendingUp },
-  { id: 'achievements', label: 'Badges', group: 'grow', icon: Award },
-  { id: 'leaderboard', label: 'Leaderboard', group: 'grow', icon: Trophy },
-  { id: 'certificates', label: 'Master Certificate', group: 'grow', icon: BadgeCheck },
-  { id: 'progress_hub', label: 'Unified Progress', group: 'grow', icon: BarChart3 },
-  { id: 'productivity_v21', label: 'Productivity Suite', group: 'grow', icon: CalendarClock },
-  { id: 'focus', label: 'Focus & App Lock', group: 'grow', icon: ShieldCheck },
-  { id: 'study_locker', label: 'Study Mode & Locker', group: 'grow', icon: Lock },
-  { id: 'nap_alarm', label: 'Alarms & Schedule', group: 'grow', icon: AlarmClock },
-  { id: 'mood_reset', label: 'Mood Reset', group: 'grow', icon: Wind },
-  { id: 'career', label: 'Career & Passport', group: 'grow', icon: Award },
-  { id: 'v50_products', label: 'Career & Ecosystem', group: 'grow', icon: Compass },
-
-  // CONNECT — Live WebRTC Classrooms, Shared Notes, Forums
-  { id: 'connect', label: 'Live Classrooms', group: 'connect', icon: Video },
-  { id: 'v50_connect', label: 'Study Connect', group: 'connect', icon: Users },
-  { id: 'classroom', label: 'Classroom Portal', group: 'connect', icon: School },
-  { id: 'v30_classroom', label: 'Collaborative Class', group: 'connect', icon: Users },
-  { id: 'v22_classroom', label: 'Classroom Pro', group: 'connect', icon: School },
-  { id: 'v40_ecosystem', label: 'Platform Ecosystem', group: 'connect', icon: Compass },
-  { id: 'v50_cloud', label: 'Cloud Sync', group: 'connect', icon: ShieldCheck },
-  { id: 'v30_system', label: 'System Management', group: 'connect', icon: ShieldCheck },
-  { id: 'v22_infra', label: 'System & Ops', group: 'connect', icon: ClipboardCheck },
-  { id: 'offline_hub', label: 'Offline Study Hub', group: 'connect', icon: WifiOff },
-  { id: 'marketplace', label: 'Study Marketplace', group: 'connect', icon: ShoppingBag },
-  { id: 'legal', label: 'Legal & Privacy', group: 'connect', icon: Scale },
-  { id: 'admin', label: 'Admin Control Center', group: 'connect', icon: ShieldAlert },
-  { id: 'settings', label: 'Profile & Settings', group: 'connect', icon: Settings },
-];
+/** Backwards-compatible canonical flat list derived from the 14-category navigationConfig. */
+export const NAV_ITEMS: NavItem[] = ALL_NAV_ITEMS.map((item) => ({
+  id: item.id,
+  label: item.label,
+  group: item.categoryId,
+  icon: item.icon,
+}));
 
 interface AppShellProps {
   viewport: ViewportMode;
@@ -248,9 +157,11 @@ export function AppShell({
       // Ignore storage errors
     }
   }, [reducedMotion]);
-  const [hoveredDesktopNav, setHoveredDesktopNav] = useState<NavSection | null>(null);
+  const [sidebarQuery, setSidebarQuery] = useState('');
+  const [expandedCategories, setExpandedCategories] = useState<NavCategoryId[]>(() =>
+    loadExpandedCategories(activeSection),
+  );
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [hubCategory, setHubCategory] = useState<'All' | FeatureHubCategory>('All');
   const [favoriteModules, setFavoriteModules] = useState<NavSection[]>([]);
   const [recentModules, setRecentModules] = useState<NavSection[]>([]);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -264,12 +175,25 @@ export function AppShell({
   const sectionHistoryRef = useRef<NavSection[]>([activeSection]);
   const sectionHistoryIdxRef = useRef(0);
   const skipHistoryPushRef = useRef(false);
+  const [historyState, setHistoryState] = useState<{
+    canBack: boolean;
+    canForward: boolean;
+    prevSection: NavSection | null;
+    nextSection: NavSection | null;
+  }>({
+    canBack: false,
+    canForward: false,
+    prevSection: null,
+    nextSection: null,
+  });
   const [searchCategory, setSearchCategory] = useState<
     'all' | 'tools' | 'notes' | 'pdfs' | 'decks' | 'quizzes' | 'songs'
   >('all');
   const [notifOpen, setNotifOpen] = useState(false);
   const notifMenuRef = useRef<HTMLDivElement | null>(null);
   const mainScrollRef = useRef<HTMLElement | null>(null);
+  const sectionScrollMapRef = useRef<Record<string, number>>({});
+  const prevSectionRef = useRef<NavSection>(activeSection);
   const sheetDragControls = useDragControls();
 
   useEffect(() => {
@@ -294,13 +218,45 @@ export function AppShell({
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [notifOpen]);
 
-  // Reset desktop/tablet/mobile scroll position cleanly and track section history for Alt+← / Alt+→
+  const syncHistoryState = () => {
+    const history = sectionHistoryRef.current;
+    const idx = sectionHistoryIdxRef.current;
+    setHistoryState({
+      canBack: idx > 0,
+      canForward: idx < history.length - 1,
+      prevSection: idx > 0 ? history[idx - 1] : null,
+      nextSection: idx < history.length - 1 ? history[idx + 1] : null,
+    });
+  };
+
+  // Auto-expand the active route's category so navigation context stays clear
   useEffect(() => {
-    if (mainScrollRef.current) {
-      mainScrollRef.current.scrollTop = 0;
+    const activeCatId = findCategoryForSection(activeSection).id;
+    setExpandedCategories((prev) => {
+      if (prev.includes(activeCatId)) return prev;
+      const next = [...prev, activeCatId];
+      saveExpandedCategories(next);
+      return next;
+    });
+  }, [activeSection]);
+
+  // Preserve per-section scroll position when switching views/tabs or navigating Back/Forward
+  useEffect(() => {
+    const scroller = mainScrollRef.current;
+    const previous = prevSectionRef.current;
+    if (scroller && previous !== activeSection) {
+      sectionScrollMapRef.current[previous] = scroller.scrollTop;
+      const savedTop = sectionScrollMapRef.current[activeSection] ?? 0;
+      prevSectionRef.current = activeSection;
+      requestAnimationFrame(() => {
+        if (mainScrollRef.current) {
+          mainScrollRef.current.scrollTop = savedTop;
+        }
+      });
     }
     if (skipHistoryPushRef.current) {
       skipHistoryPushRef.current = false;
+      syncHistoryState();
       return;
     }
     const history = sectionHistoryRef.current;
@@ -312,7 +268,47 @@ export function AppShell({
       sectionHistoryRef.current = nextHistory;
       sectionHistoryIdxRef.current = nextHistory.length - 1;
     }
+    syncHistoryState();
   }, [activeSection]);
+
+  const navigateBack = () => {
+    if (sectionHistoryIdxRef.current > 0) {
+      sectionHistoryIdxRef.current -= 1;
+      skipHistoryPushRef.current = true;
+      setDrawerOpen(false);
+      onNavigate(sectionHistoryRef.current[sectionHistoryIdxRef.current]);
+    }
+  };
+
+  const navigateForward = () => {
+    if (sectionHistoryIdxRef.current < sectionHistoryRef.current.length - 1) {
+      sectionHistoryIdxRef.current += 1;
+      skipHistoryPushRef.current = true;
+      setDrawerOpen(false);
+      onNavigate(sectionHistoryRef.current[sectionHistoryIdxRef.current]);
+    }
+  };
+
+  const toggleCategory = (categoryId: NavCategoryId) => {
+    setExpandedCategories((prev) => {
+      const next = prev.includes(categoryId)
+        ? prev.filter((id) => id !== categoryId)
+        : [...prev, categoryId];
+      saveExpandedCategories(next);
+      return next;
+    });
+  };
+
+  const collapseAllCategories = () => {
+    setExpandedCategories([]);
+    saveExpandedCategories([]);
+  };
+
+  const expandAllCategories = () => {
+    const allIds = visibleCategories.map((c) => c.id);
+    setExpandedCategories(allIds);
+    saveExpandedCategories(allIds);
+  };
 
   // Broadcast global modal state so contextual study/quiz shortcuts pause while a modal is open
   useEffect(() => {
@@ -452,26 +448,55 @@ export function AppShell({
     };
   }, [onLaunchVoiceTutor, onNavigate, quickOpen, shortcutsOpen]);
 
-  const activeItem = useMemo(() => {
-    const normalized = activeSection === 'gamification' ? 'achievements' : activeSection;
-    return NAV_ITEMS.find((n) => n.id === normalized) ?? NAV_ITEMS[0];
-  }, [activeSection]);
+  const activeItem = useMemo(() => findNavItem(activeSection), [activeSection]);
+  const activeCategory = useMemo(() => findCategoryForSection(activeSection), [activeSection]);
 
   // Keep browser tab title synced with the active study tool
   useEffect(() => {
     document.title = `${activeItem.label} · SCARVEX EDU AI`;
   }, [activeItem.label]);
 
-  const visibleNavItems = useMemo(
-    () => NAV_ITEMS.filter((item) => item.id !== 'admin' || isVerifiedAdmin),
+  const visibleCategories = useMemo(
+    () => filterVisibleCategories(isVerifiedAdmin),
     [isVerifiedAdmin],
   );
 
+  const expandedCategorySet = useMemo(
+    () => new Set<NavCategoryId>(expandedCategories),
+    [expandedCategories],
+  );
+
+  const visibleNavItems = useMemo(
+    () =>
+      visibleCategories.flatMap((category) =>
+        category.items.map((item) => ({
+          id: item.id,
+          label: item.label,
+          group: item.categoryId,
+          icon: item.icon,
+          categoryLabel: category.label,
+          keywords: item.keywords,
+        })),
+      ),
+    [visibleCategories],
+  );
+
   const filteredQuickItems = useMemo(() => {
-    const q = quickQuery.trim().toLowerCase();
+    const q = quickQuery.trim();
     if (!q) return visibleNavItems;
-    return visibleNavItems.filter((item) => item.label.toLowerCase().includes(q));
-  }, [quickQuery, visibleNavItems]);
+    return visibleCategories.flatMap((category) =>
+      category.items
+        .filter((item) => matchesNavQuery(item, category, q))
+        .map((item) => ({
+          id: item.id,
+          label: item.label,
+          group: item.categoryId,
+          icon: item.icon,
+          categoryLabel: category.label,
+          keywords: item.keywords,
+        })),
+    );
+  }, [quickQuery, visibleCategories, visibleNavItems]);
 
   const [savedSongs, setSavedSongs] = useState<StudySongRecord[]>([]);
 
@@ -598,22 +623,6 @@ export function AppShell({
     return unreadAchievements + (pendingHomework > 0 ? 1 : 0);
   }, [notifications, homeworkTasks]);
 
-  const overviewItems = visibleNavItems.filter((n) => n.group === 'overview');
-  const learnItems = visibleNavItems.filter((n) => n.group === 'learn');
-  const practiceItems = visibleNavItems.filter((n) => n.group === 'practice');
-  const growItems = visibleNavItems.filter((n) => n.group === 'grow');
-  const connectItems = visibleNavItems.filter((n) => n.group === 'connect');
-  const coreItems = useMemo(
-    () => [
-      ...overviewItems,
-      ...learnItems.slice(0, 6),
-      ...practiceItems.slice(0, 4),
-      ...growItems.slice(0, 5),
-      ...connectItems.slice(0, 1),
-    ],
-    [overviewItems, learnItems, practiceItems, growItems, connectItems],
-  );
-
   const [drawerQuery, setDrawerQuery] = useState('');
 
   const isMobileLockedView =
@@ -622,33 +631,7 @@ export function AppShell({
   const isMoreSectionActive =
     !['dashboard', 'assistant', 'quizzes', 'settings'].includes(activeSection) || drawerOpen;
 
-  const isStudyGroupActive = [
-    'study',
-    'pdf',
-    'notes',
-    'flashcards',
-    'quizzes',
-    'paper_correction',
-    'coding',
-  ].includes(activeSection);
-
-  const filteredDrawerGroups = useMemo(() => {
-    const q = drawerQuery.trim().toLowerCase();
-    const groups = [
-      { title: 'Overview', items: overviewItems },
-      { title: 'LEARN', items: learnItems },
-      { title: 'PRACTICE', items: practiceItems },
-      { title: 'GROW', items: growItems },
-      { title: 'CONNECT', items: connectItems },
-    ];
-    if (!q) return groups;
-    return groups
-      .map((g) => ({
-        ...g,
-        items: g.items.filter((i) => i.label.toLowerCase().includes(q)),
-      }))
-      .filter((g) => g.items.length > 0);
-  }, [drawerQuery, overviewItems, learnItems, practiceItems, growItems, connectItems]);
+  const hasAnyExpanded = expandedCategories.length > 0;
 
   return (
     <div
@@ -656,11 +639,11 @@ export function AppShell({
         viewport === 'mobile' ? 'flex-col' : 'flex-row'
       }`}
     >
-      {/* DESKTOP SIDEBAR (240px frosted glass rail) */}
+      {/* DESKTOP EXPANDABLE SIDEBAR (260px / 68px collapsed) */}
       {viewport === 'desktop' && (
         <motion.aside
           initial={false}
-          animate={{ width: sidebarCollapsed ? 68 : 240 }}
+          animate={{ width: sidebarCollapsed ? 68 : 260 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
           className="shrink-0 h-full scarvex-sidebar-glass flex flex-col overflow-hidden"
         >
@@ -701,43 +684,87 @@ export function AppShell({
             </button>
           </div>
 
-          <nav
-            onMouseLeave={() => setHoveredDesktopNav(null)}
-            className="flex-1 overflow-y-auto px-2 py-3 space-y-4"
-          >
-            {[
-              { title: '', items: overviewItems },
-              { title: 'LEARN', items: learnItems },
-              { title: 'PRACTICE', items: practiceItems },
-              { title: 'GROW', items: growItems },
-              { title: 'CONNECT', items: connectItems },
-            ].map((section, sIdx) => (
-              <div key={section.title || `overview-${sIdx}`} className="space-y-0.5">
-                {!sidebarCollapsed && section.title && (
-                  <p className="px-2.5 pb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--text-dim)]">
-                    {section.title}
-                  </p>
+          {/* Sidebar Search & Collapse-All Toolbar */}
+          {!sidebarCollapsed && (
+            <div className="px-2.5 pt-2.5 pb-2 border-b border-[var(--border)] space-y-2 shrink-0">
+              <div className="flex items-center gap-1.5 px-2.5 h-8 rounded-[6px] bg-[var(--card)] border border-[var(--border)] focus-within:border-[var(--accent)] transition-colors">
+                <Search className="w-3.5 h-3.5 text-[var(--text-dim)] shrink-0" strokeWidth={1.6} />
+                <input
+                  value={sidebarQuery}
+                  onChange={(e) => setSidebarQuery(e.target.value)}
+                  placeholder="Search categories & tools..."
+                  aria-label="Search navigation categories and tools"
+                  className="flex-1 min-w-0 bg-transparent text-xs text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none"
+                />
+                {sidebarQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear navigation search"
+                    onClick={() => setSidebarQuery('')}
+                    className="text-[var(--text-dim)] hover:text-[var(--text)] shrink-0"
+                  >
+                    <X className="w-3 h-3" strokeWidth={1.75} />
+                  </button>
                 )}
-                {section.items.map((item) => {
-                  const Icon = item.icon;
-                  const active =
-                    activeSection === item.id ||
-                    (item.id === 'achievements' && activeSection === 'gamification');
+              </div>
+              <div className="flex items-center justify-between px-0.5 text-[11px] text-[var(--text-dim)]">
+                <span className="font-mono uppercase tracking-[0.06em]">
+                  {visibleCategories.length} Categories
+                </span>
+                <button
+                  type="button"
+                  onClick={hasAnyExpanded ? collapseAllCategories : expandAllCategories}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
+                >
+                  {hasAnyExpanded ? (
+                    <>
+                      <ChevronsDownUp className="w-3 h-3" strokeWidth={1.6} />
+                      Collapse all
+                    </>
+                  ) : (
+                    <>
+                      <ChevronsUpDown className="w-3 h-3" strokeWidth={1.6} />
+                      Expand all
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          <nav
+            aria-label="Primary Sidebar Navigation"
+            className="flex-1 overflow-y-auto px-2 py-2.5"
+          >
+            {sidebarCollapsed ? (
+              <div className="space-y-1 flex flex-col items-center">
+                {visibleCategories.map((category) => {
+                  const CategoryIcon = category.icon;
+                  const normalizedActive = normalizeNavSection(activeSection);
+                  const active = category.items.some((i) => i.id === normalizedActive);
                   return (
                     <button
-                      key={item.id}
+                      key={category.id}
                       type="button"
-                      title={sidebarCollapsed ? item.label : undefined}
-                      onMouseEnter={() => setHoveredDesktopNav(item.id)}
-                      onFocus={() => setHoveredDesktopNav(item.id)}
-                      onClick={() => onNavigate(item.id)}
-                      className={`relative w-full h-[34px] px-2.5 rounded-[6px] text-[13px] flex items-center gap-2.5 transition-colors duration-150 whitespace-nowrap ${
+                      title={category.label}
+                      aria-label={category.label}
+                      onClick={() => {
+                        if (category.items.length === 1) {
+                          onNavigate(category.items[0].id);
+                        } else {
+                          setSidebarCollapsed(false);
+                          setExpandedCategories((prev) => {
+                            const next = prev.includes(category.id) ? prev : [...prev, category.id];
+                            saveExpandedCategories(next);
+                            return next;
+                          });
+                        }
+                      }}
+                      className={`relative w-10 h-9 rounded-[6px] flex items-center justify-center transition-colors duration-150 ${
                         active
-                          ? 'bg-[var(--card-hover)] text-[var(--text)] font-medium'
-                          : hoveredDesktopNav === item.id
-                            ? 'bg-[var(--card)] text-[var(--text)]'
-                            : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card)]'
-                      } ${sidebarCollapsed ? 'justify-center px-0' : ''}`}
+                          ? 'bg-[var(--accent-subtle)] text-[var(--accent)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card-hover)]'
+                      }`}
                     >
                       {active && (
                         <span
@@ -745,23 +772,23 @@ export function AppShell({
                           className="absolute left-0 top-1.5 bottom-1.5 w-[2px] rounded-full bg-[var(--accent)]"
                         />
                       )}
-                      <Icon
-                        className={`w-4 h-4 shrink-0 ${active ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'}`}
-                        strokeWidth={1.5}
-                      />
-                      {!sidebarCollapsed && (
-                        <span className="truncate">{item.label}</span>
-                      )}
-                      {!sidebarCollapsed && item.id === 'flashcards' && totalDueFlashcards > 0 && (
-                        <span className="ml-auto font-mono text-[11px] tabular-nums text-[var(--text-dim)]">
-                          {totalDueFlashcards}
-                        </span>
-                      )}
+                      <CategoryIcon className="w-4 h-4 shrink-0" strokeWidth={1.6} />
                     </button>
                   );
                 })}
               </div>
-            ))}
+            ) : (
+              <CategoryNavAccordion
+                categories={visibleCategories}
+                expandedIds={expandedCategorySet}
+                activeSection={activeSection}
+                query={sidebarQuery}
+                onToggleCategory={toggleCategory}
+                onNavigate={onNavigate}
+                dueFlashcardsCount={totalDueFlashcards}
+                variant="sidebar"
+              />
+            )}
           </nav>
 
           {/* Master Certificate Progress Widget */}
@@ -835,66 +862,32 @@ export function AppShell({
             />
           </button>
 
-          <nav className="flex-1 flex flex-col items-center gap-1 overflow-y-auto no-scrollbar w-full px-2">
-            {coreItems.map((item) => {
-              const Icon = item.icon;
-              const active =
-                activeSection === item.id ||
-                (item.id === 'study' && isStudyGroupActive) ||
-                (item.id === 'achievements' && activeSection === 'gamification');
-              const shortLabel =
-                item.id === 'v50_brain'
-                  ? 'Brain'
-                  : item.id === 'v50_knowledge'
-                    ? 'Knowledge'
-                    : item.id === 'v50_engineering'
-                      ? 'Engineer'
-                      : item.id === 'v50_creative'
-                        ? 'Creative'
-                        : item.id === 'v50_connect'
-                          ? 'StudyNet'
-                          : item.id === 'v50_cloud'
-                            ? 'Cloud'
-                            : item.id === 'v50_products'
-                              ? 'Career'
-                              : item.id === 'v40_ai'
-                  ? 'Command'
-                  : item.id === 'v40_edu'
-                    ? 'Curriculum'
-                    : item.id === 'v40_robotics'
-                      ? 'Robotics'
-                      : item.id === 'v40_creative'
-                        ? 'Media'
-                        : item.id === 'v40_ecosystem'
-                          ? 'Ecosystem'
-                          : item.id === 'ai_brain'
-                  ? 'AI Brain'
-                  : item.id === 'study_tools_v21'
-                    ? 'Study Lab'
-                    : item.id === 'productivity_v21'
-                      ? 'Planner+'
-                      : item.id === 'connect'
-                        ? 'Connect'
-                        : item.id === 'notebooks'
-                          ? 'Notes AI'
-                          : item.id === 'leaderboard'
-                            ? 'Ranks'
-                            : item.id === 'achievements'
-                              ? 'Badges'
-                              : item.id === 'certificates'
-                                ? 'Certs'
-                                : item.label.split(' ')[0];
+          <nav aria-label="Tablet Category Navigation" className="flex-1 flex flex-col items-center gap-1 overflow-y-auto no-scrollbar w-full px-1.5">
+            {visibleCategories.map((category) => {
+              const Icon = category.icon;
+              const normalizedActive = normalizeNavSection(activeSection);
+              const active = category.items.some((i) => i.id === normalizedActive);
               return (
-                <motion.button
-                  key={item.id}
+                <button
+                  key={category.id}
                   type="button"
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.93 }}
-                  title={item.label}
-                  onClick={() => onNavigate(item.id)}
-                  className={`relative w-12 h-10 rounded-[6px] flex flex-col items-center justify-center gap-0.5 transition-colors shrink-0 ${
+                  title={category.label}
+                  aria-label={category.label}
+                  onClick={() => {
+                    if (category.items.length === 1) {
+                      onNavigate(category.items[0].id);
+                    } else {
+                      setExpandedCategories((prev) => {
+                        const next = prev.includes(category.id) ? prev : [...prev, category.id];
+                        saveExpandedCategories(next);
+                        return next;
+                      });
+                      setDrawerOpen(true);
+                    }
+                  }}
+                  className={`relative w-14 h-10 rounded-[6px] flex flex-col items-center justify-center gap-0.5 transition-colors shrink-0 ${
                     active
-                      ? 'text-[var(--text)] bg-[var(--card-hover)] font-medium'
+                      ? 'text-[var(--accent)] bg-[var(--accent-subtle)] font-medium'
                       : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card-hover)]'
                   }`}
                 >
@@ -905,20 +898,20 @@ export function AppShell({
                     />
                   )}
                   <Icon className="relative z-10 w-4 h-4" strokeWidth={1.5} />
-                  <span className="relative z-10 text-[9px] leading-none truncate max-w-[46px]">
-                    {shortLabel}
+                  <span className="relative z-10 text-[9px] leading-none truncate max-w-[52px]">
+                    {category.shortLabel}
                   </span>
-                </motion.button>
+                </button>
               );
             })}
             <button
               type="button"
-              title="All Tools & Ecosystem"
+              title="All Categories & Tools"
               onClick={() => setDrawerOpen(true)}
-              className="w-12 h-10 rounded-[6px] flex flex-col items-center justify-center gap-0.5 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card-hover)] transition-colors shrink-0"
+              className="w-14 h-10 rounded-[6px] flex flex-col items-center justify-center gap-0.5 text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card-hover)] transition-colors shrink-0 mt-1 border-t border-[var(--border)] pt-1"
             >
               <LayoutGrid className="w-4 h-4" strokeWidth={1.5} />
-              <span className="text-[9px] leading-none">More</span>
+              <span className="text-[9px] leading-none">All</span>
             </button>
           </nav>
 
@@ -971,40 +964,92 @@ export function AppShell({
             viewport === 'mobile' ? 'px-3 pt-safe' : 'px-6'
           }`}
         >
-          <div className="flex items-center gap-2 min-w-0">
-            {viewport === 'mobile' ? (
-              <>
+          <div className="flex items-center gap-1.5 min-w-0">
+            {viewport === 'mobile' && (
+              <button
+                type="button"
+                aria-label="Open navigation menu"
+                onClick={() => setDrawerOpen(true)}
+                className="w-8 h-8 rounded-[6px] bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border)] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] shrink-0 transition-colors"
+              >
+                <Menu className="w-4 h-4" strokeWidth={1.6} />
+              </button>
+            )}
+
+            {/* Back / Forward History Navigation */}
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                disabled={!historyState.canBack}
+                onClick={navigateBack}
+                aria-label="Go back"
+                title={
+                  historyState.prevSection
+                    ? `Back to ${findNavItem(historyState.prevSection).label} (Alt+←)`
+                    : 'Back (Alt+←)'
+                }
+                className="w-7 h-7 rounded-[6px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+              {viewport !== 'mobile' && (
                 <button
                   type="button"
-                  onClick={() => onNavigate('dashboard')}
-                  className="flex items-center gap-2 shrink-0"
+                  disabled={!historyState.canForward}
+                  onClick={navigateForward}
+                  aria-label="Go forward"
+                  title={
+                    historyState.nextSection
+                      ? `Forward to ${findNavItem(historyState.nextSection).label} (Alt+→)`
+                      : 'Forward (Alt+→)'
+                  }
+                  className="w-7 h-7 rounded-[6px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors"
                 >
-                  <img
-                    src={SCARVEX_LOGO_URL}
-                    alt="SCARVEX"
-                    className="w-6 h-6 rounded-[6px] object-cover border border-[var(--border)]"
-                  />
-                  <span className="font-display text-[13px] font-semibold tracking-[-0.02em] text-[var(--text)] whitespace-nowrap">
-                    SCARVEX
-                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </button>
-                <span className="text-[var(--border-strong)]" aria-hidden="true">
+              )}
+            </div>
+
+            {viewport === 'mobile' ? (
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-[11px] font-medium text-[var(--text-dim)] truncate hidden xs:inline">
+                  {activeCategory.shortLabel}
+                </span>
+                <span className="text-[var(--border-strong)] hidden xs:inline" aria-hidden="true">
                   /
                 </span>
-                <span className="text-xs font-medium text-[var(--text-muted)] truncate">
-                  {activeItem.label}
+                <span className="text-xs font-semibold text-[var(--text)] truncate">
+                  {activeItem.shortLabel || activeItem.label}
                 </span>
-              </>
+              </div>
             ) : (
-              <div className="flex items-center gap-2 text-[13px] min-w-0">
+              <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-[13px] min-w-0">
                 <button
                   type="button"
-                  onClick={() => onNavigate('dashboard')}
+                  onClick={() => {
+                    if (viewport === 'desktop') {
+                      setSidebarCollapsed(false);
+                      setExpandedCategories((prev) => {
+                        const next = prev.includes(activeCategory.id)
+                          ? prev
+                          : [...prev, activeCategory.id];
+                        saveExpandedCategories(next);
+                        return next;
+                      });
+                    } else {
+                      setExpandedCategories((prev) => {
+                        const next = prev.includes(activeCategory.id)
+                          ? prev
+                          : [...prev, activeCategory.id];
+                        saveExpandedCategories(next);
+                        return next;
+                      });
+                      setDrawerOpen(true);
+                    }
+                  }}
                   className="text-[var(--text-muted)] hover:text-[var(--text)] transition-colors whitespace-nowrap"
                 >
-                  {activeItem.group === 'overview'
-                    ? 'Home'
-                    : activeItem.group.toUpperCase()}
+                  {activeCategory.label}
                 </button>
                 <span className="text-[var(--border-strong)]" aria-hidden="true">
                   /
@@ -1012,7 +1057,7 @@ export function AppShell({
                 <h1 className="font-display text-[13px] font-semibold text-[var(--text)] truncate">
                   {activeItem.label}
                 </h1>
-              </div>
+              </nav>
             )}
           </div>
 
@@ -1664,112 +1709,86 @@ export function AppShell({
                   <div className="w-10 h-1 bg-[var(--border-strong)] rounded-full mx-auto" />
                 </div>
               )}
-              <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2.5">
                   <img
                     src={SCARVEX_LOGO_URL}
                     alt="SCARVEX"
-                    className="w-7 h-7 rounded-lg object-cover border border-[#292929]"
+                    className="w-7 h-7 rounded-[6px] object-cover border border-[var(--border)]"
                   />
-                  <h2 className="font-display text-base font-semibold text-[var(--text-primary)]">
-                    All SCARVEX Tools
-                  </h2>
+                  <div>
+                    <h2 className="font-display text-sm font-semibold text-[var(--text)] leading-tight">
+                      Navigation
+                    </h2>
+                    <p className="text-[11px] text-[var(--text-dim)]">
+                      {visibleCategories.length} categories · {visibleNavItems.length} modules
+                    </p>
+                  </div>
                 </div>
                 <button
                   type="button"
+                  aria-label="Close navigation drawer"
                   onClick={() => setDrawerOpen(false)}
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                  className="w-10 h-10 rounded-[6px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card-hover)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="mb-3">
-                <div className="flex items-center gap-2 px-3 h-10 rounded-xl bg-[var(--bg-canvas)] border border-[var(--border-hairline)]">
-                  <Search className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+              <div className="mb-3 space-y-2">
+                <div className="flex items-center gap-2 px-3 h-10 rounded-[8px] bg-[var(--bg)] border border-[var(--border)] focus-within:border-[var(--accent)] transition-colors">
+                  <Search className="w-3.5 h-3.5 text-[var(--text-dim)] shrink-0" />
                   <input
                     value={drawerQuery}
                     onChange={(e) => setDrawerQuery(e.target.value)}
-                    placeholder="Filter tools (Quiz, PDF Lab, Focus, Coding...)"
-                    className="flex-1 bg-transparent text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none"
+                    placeholder="Search categories, tools & features..."
+                    aria-label="Search navigation categories and tools"
+                    className="flex-1 bg-transparent text-xs text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none"
                   />
                   {drawerQuery && (
                     <button
                       type="button"
+                      aria-label="Clear search"
                       onClick={() => setDrawerQuery('')}
-                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      className="text-[var(--text-dim)] hover:text-[var(--text)]"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
+
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[var(--text-dim)]">
+                    Categories
+                  </span>
+                  <button
+                    type="button"
+                    onClick={hasAnyExpanded ? collapseAllCategories : expandAllCategories}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] transition-colors"
+                  >
+                    {hasAnyExpanded ? (
+                      <>
+                        <ChevronsDownUp className="w-3.5 h-3.5" strokeWidth={1.6} />
+                        Collapse all
+                      </>
+                    ) : (
+                      <>
+                        <ChevronsUpDown className="w-3.5 h-3.5" strokeWidth={1.6} />
+                        Expand all
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
-              {/* Reorganized Feature Hub: Recently Added Spotlight, Favorites, Recently Viewed & Categories */}
-              {!drawerQuery.trim() && (
-                <div className="mb-4 space-y-3">
-                  {/* Recently Added Spotlight */}
-                  <div className="rounded-2xl bg-[#111111] border border-[#292929] p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono uppercase tracking-wider text-[#FFFFFF]">
-                        Recently Added Modules
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-[#FFFFFF] text-[#000000] text-[9px] font-mono font-bold">
-                        NEW
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-1 gap-1.5">
-                      {FEATURE_HUB_MODULES.filter((m) => m.isNew).map((mod) => {
-                        const isFav = favoriteModules.includes(mod.id);
-                        return (
-                          <div
-                            key={mod.id}
-                            className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#181818] border border-[#292929] hover:border-[#FFFFFF]"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onNavigate(mod.id);
-                                setDrawerOpen(false);
-                              }}
-                              className="flex-1 text-left min-w-0"
-                            >
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-bold text-[#FFFFFF] truncate">
-                                  {mod.label}
-                                </span>
-                                <span className="text-[9px] font-mono text-[#A1A1AA]">
-                                  {mod.releasedAt}
-                                </span>
-                              </div>
-                              <p className="text-[10px] text-[#A1A1AA] line-clamp-1">
-                                {mod.description}
-                              </p>
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Pin favorite"
-                              onClick={() =>
-                                setFavoriteModules(
-                                  toggleFavoriteModule(activeUid, mod.id) as NavSection[],
-                                )
-                              }
-                              className="p-1.5 text-[#A1A1AA] hover:text-[#FFFFFF]"
-                            >
-                              <Star
-                                className={`w-3.5 h-3.5 ${isFav ? 'fill-[#FFFFFF] text-[#FFFFFF]' : ''}`}
-                              />
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Pinned Favorites */}
+              {/* Pinned Favorites & Recently Viewed (only when not searching) */}
+              {!drawerQuery.trim() && (favoriteModules.length > 0 || recentModules.length > 1) && (
+                <div className="mb-3 space-y-2.5 pb-3 border-b border-[var(--border)]">
                   {favoriteModules.length > 0 && (
                     <div className="space-y-1.5">
-                      <p className="text-[10px] font-mono uppercase text-[#A1A1AA]">Favorites</p>
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-dim)]">
+                        Pinned Favorites
+                      </p>
                       <div className="flex flex-wrap gap-1.5">
                         {favoriteModules.map((id) => {
                           const meta = FEATURE_HUB_MODULES.find((m) => m.id === id);
@@ -1782,9 +1801,9 @@ export function AppShell({
                                 onNavigate(id);
                                 setDrawerOpen(false);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] text-[#000000] text-[11px] font-semibold inline-flex items-center gap-1"
+                              className="px-2.5 py-1 rounded-[6px] bg-[var(--accent-subtle)] border border-[var(--accent-border)] text-[var(--accent)] text-[11px] font-medium inline-flex items-center gap-1"
                             >
-                              <Star className="w-3 h-3 fill-[#000000]" />
+                              <Star className="w-3 h-3 fill-current" />
                               {meta.label}
                             </button>
                           );
@@ -1793,14 +1812,14 @@ export function AppShell({
                     </div>
                   )}
 
-                  {/* Recently Viewed */}
                   {recentModules.length > 1 && (
                     <div className="space-y-1.5">
-                      <p className="text-[10px] font-mono uppercase text-[#A1A1AA]">Recently Viewed</p>
+                      <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-dim)]">
+                        Recently Visited
+                      </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {recentModules.slice(0, 5).map((id) => {
-                          const nav = NAV_ITEMS.find((n) => n.id === id);
-                          if (!nav) return null;
+                        {recentModules.slice(0, 4).map((id) => {
+                          const nav = findNavItem(id);
                           return (
                             <button
                               key={id}
@@ -1809,103 +1828,56 @@ export function AppShell({
                                 onNavigate(id);
                                 setDrawerOpen(false);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-[#181818] border border-[#292929] hover:border-[#FFFFFF] text-[11px] text-[#E4E4E7]"
+                              className="px-2.5 py-1 rounded-[6px] bg-[var(--card)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[11px] text-[var(--text-muted)] hover:text-[var(--text)]"
                             >
-                              {nav.label}
+                              {nav.shortLabel || nav.label}
                             </button>
                           );
                         })}
                       </div>
                     </div>
                   )}
-
-                  {/* Category Filter Pills */}
-                  <div className="flex gap-1 overflow-x-auto pb-1">
-                    {FEATURE_HUB_CATEGORIES.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setHubCategory(cat)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] whitespace-nowrap border ${
-                          hubCategory === cat
-                            ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF] font-semibold'
-                            : 'bg-[#181818] text-[#A1A1AA] border-[#292929]'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Categorized Module Cards */}
-                  {hubCategory !== 'All' && (
-                    <div className="space-y-1.5">
-                      {FEATURE_HUB_MODULES.filter((m) => {
-                        if (studyMode?.active && studyMode.hideDistractingModules && m.distracting) {
-                          return false;
-                        }
-                        return m.category === hubCategory;
-                      }).map((mod) => (
-                        <button
-                          key={mod.id}
-                          type="button"
-                          onClick={() => {
-                            onNavigate(mod.id);
-                            setDrawerOpen(false);
-                          }}
-                          className="w-full text-left p-2.5 rounded-xl bg-[#181818] border border-[#292929] hover:border-[#FFFFFF]"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#FFFFFF]">{mod.label}</span>
-                            {mod.status && (
-                              <span className="text-[9px] font-mono uppercase text-[#A1A1AA]">
-                                {mod.status}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-[#A1A1AA] mt-0.5">{mod.description}</p>
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               )}
 
-              <div className="space-y-4">
-                {filteredDrawerGroups.map((group) => (
-                  <div key={group.title} className="space-y-2">
-                    <p className="text-xs text-[var(--text-muted)] font-medium">{group.title}</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {group.items.map((item) => {
-                        const Icon = item.icon;
-                        const active = activeSection === item.id;
-                        return (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              onNavigate(item.id);
-                              setDrawerOpen(false);
-                              setDrawerQuery('');
-                            }}
-                            className={`min-h-[44px] px-3 py-2 rounded-xl border text-left flex items-center gap-2.5 text-xs font-medium transition-colors ${
-                              active
-                                ? 'bg-[#FFFFFF] border-[#808080] text-[#000000]'
-                                : 'bg-[var(--bg-elevated)] border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[#52525B]'
-                            }`}
-                          >
-                            <Icon
-                              className={`w-4 h-4 shrink-0 ${
-                                active ? 'text-white' : 'text-[#D0D0D0]'
-                              }`}
-                            />
-                            <span className="truncate">{item.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
+              {/* Unified Collapsible 14-Category Accordion */}
+              <div className="space-y-3">
+                <CategoryNavAccordion
+                  categories={visibleCategories}
+                  expandedIds={expandedCategorySet}
+                  activeSection={activeSection}
+                  query={drawerQuery}
+                  onToggleCategory={toggleCategory}
+                  onNavigate={(section) => {
+                    onNavigate(section);
+                    setDrawerOpen(false);
+                    setDrawerQuery('');
+                  }}
+                  dueFlashcardsCount={totalDueFlashcards}
+                  variant="drawer"
+                />
+
+                {/* Pin current module helper */}
+                {FEATURE_HUB_MODULES.some((m) => m.id === activeSection) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFavoriteModules(
+                        toggleFavoriteModule(activeUid, activeSection) as NavSection[],
+                      )
+                    }
+                    className="w-full min-h-[40px] px-3 rounded-[8px] border border-[var(--border)] bg-[var(--card)] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)] flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Star
+                      className={`w-3.5 h-3.5 ${
+                        favoriteModules.includes(activeSection) ? 'fill-[var(--accent)] text-[var(--accent)]' : ''
+                      }`}
+                    />
+                    {favoriteModules.includes(activeSection)
+                      ? `Unpin ${activeItem.shortLabel || activeItem.label}`
+                      : `Pin ${activeItem.shortLabel || activeItem.label} to Favorites`}
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -1913,13 +1885,13 @@ export function AppShell({
                     setDrawerOpen(false);
                     exitSession();
                   }}
-                  className="w-full min-h-[44px] rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center gap-2"
+                  className="w-full min-h-[44px] rounded-[8px] border border-[var(--border)] bg-[var(--bg)] text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)] flex items-center justify-center gap-2"
                 >
                   <LogOut className="w-4 h-4" />
                   {isGuest ? 'Exit Guest & Sign In' : 'Sign Out'}
                 </button>
 
-                <div className="pt-2 border-t border-[var(--border-hairline)]">
+                <div className="pt-2 border-t border-[var(--border)]">
                   <AppFooterAttribution compact />
                 </div>
               </div>
@@ -2094,19 +2066,24 @@ export function AppShell({
                           setQuickOpen(false);
                           setQuickQuery('');
                         }}
-                        className={`w-full h-10 px-3 rounded-lg text-sm flex items-center justify-between gap-3 transition-colors border ${
+                        className={`w-full h-10 px-3 rounded-[6px] text-sm flex items-center justify-between gap-3 transition-colors border ${
                           isHighlighted
-                            ? 'bg-[#222222] border-[#808080] text-[#FFFFFF]'
-                            : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+                            ? 'bg-[var(--card-hover)] border-[var(--accent-border)] text-[var(--text)]'
+                            : 'border-transparent text-[var(--text-muted)] hover:bg-[var(--card-hover)] hover:text-[var(--text)]'
                         }`}
                       >
                         <span className="flex items-center gap-3 min-w-0">
-                          <Icon className="w-4 h-4 text-[#D0D0D0] shrink-0" />
+                          <Icon className={`w-4 h-4 shrink-0 ${isHighlighted ? 'text-[var(--accent)]' : 'text-[var(--text-dim)]'}`} />
                           <span className="truncate">{item.label}</span>
                         </span>
-                        {isHighlighted && (
-                          <span className="font-mono text-[10px] text-[#A1A1AA] shrink-0">↵</span>
-                        )}
+                        <span className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono text-[10px] text-[var(--text-dim)] hidden sm:inline">
+                            {item.categoryLabel}
+                          </span>
+                          {isHighlighted && (
+                            <span className="font-mono text-[10px] text-[var(--text-muted)]">↵</span>
+                          )}
+                        </span>
                       </button>
                     );
                   })}

@@ -1323,6 +1323,60 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uploaderId", "uploaderName", "uploaderRole", "title", "subject", "resourceType", "description", "contentMarkdown", "externalUrl", "tags", "createdAt", "updatedAt"]
+    },
+    "TrellisProject": {
+      "title": "TrellisProject",
+      "description": "Owner-scoped Microsoft TRELLIS 3D generation project metadata and storage references.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "provider": { "type": "string", "enum": ["microsoft-trellis"] },
+        "mode": { "type": "string", "enum": ["text_to_3d", "image_to_3d"] },
+        "contextModule": { "type": "string", "enum": ["edu_ai", "scarvex_labs", "scarvex_build"] },
+        "checkpoint": { "type": "string", "enum": ["TRELLIS-image-large", "TRELLIS-text-xlarge", "TRELLIS-text-large", "TRELLIS-text-base"] },
+        "outputFormat": { "type": "string", "enum": ["glb", "obj", "ply"] },
+        "status": { "type": "string", "enum": ["draft_awaiting_backend", "queued", "processing", "ready", "failed"] },
+        "prompt": { "type": "string", "maxLength": 800 },
+        "modelStoragePath": { "type": "string", "maxLength": 260 },
+        "inputImageStoragePath": { "type": "string", "maxLength": 260 },
+        "outputUrl": { "type": "string", "maxLength": 500 },
+        "lastJobId": { "type": "string", "maxLength": 128 },
+        "licenseNote": { "type": "string", "maxLength": 260 },
+        "tags": { "type": "array" },
+        "createdAtMs": { "type": "integer" },
+        "updatedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "description", "provider", "mode", "contextModule", "checkpoint", "outputFormat", "status", "prompt", "modelStoragePath", "inputImageStoragePath", "outputUrl", "lastJobId", "licenseNote", "tags", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "TrellisJob": {
+      "title": "TrellisJob",
+      "description": "Owner-scoped Microsoft TRELLIS 3D generation job history record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["microsoft-trellis"] },
+        "mode": { "type": "string", "enum": ["text_to_3d", "image_to_3d"] },
+        "contextModule": { "type": "string", "enum": ["edu_ai", "scarvex_labs", "scarvex_build"] },
+        "status": { "type": "string", "enum": ["backend_unavailable", "queued", "processing", "succeeded", "failed", "cancelled"] },
+        "checkpoint": { "type": "string", "enum": ["TRELLIS-image-large", "TRELLIS-text-xlarge", "TRELLIS-text-large", "TRELLIS-text-base"] },
+        "outputFormat": { "type": "string", "enum": ["glb", "obj", "ply"] },
+        "promptSummary": { "type": "string", "maxLength": 240 },
+        "projectTitle": { "type": "string", "maxLength": 120 },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "statusMessage": { "type": "string", "maxLength": 240 },
+        "outputUrl": { "type": "string", "maxLength": 500 },
+        "storagePath": { "type": "string", "maxLength": 260 },
+        "errorMessage": { "type": "string", "maxLength": 260 },
+        "createdAtMs": { "type": "integer" },
+        "updatedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "provider", "mode", "contextModule", "status", "checkpoint", "outputFormat", "promptSummary", "projectTitle", "projectId", "statusMessage", "outputUrl", "storagePath", "errorMessage", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1577,6 +1631,14 @@
     "/consent_audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/ConsentAuditLog" },
       "description": "Immutable append-only minimized consent audit logs."
+    },
+    "/users/{userId}/trellis_projects/{projectId}": {
+      "schema": { "$ref": "#/entities/TrellisProject" },
+      "description": "Owner-scoped Microsoft TRELLIS 3D generation projects and storage path references."
+    },
+    "/users/{userId}/trellis_jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/TrellisJob" },
+      "description": "Owner-scoped Microsoft TRELLIS 3D generation job history records."
     }
   }
 }

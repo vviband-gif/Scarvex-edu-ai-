@@ -106,25 +106,119 @@ function formatFirebaseAuthError(err: unknown, contextLabel = 'Sign-in'): string
       return 'An account already exists with this email using a different sign-in method. Sign in with your original method first.';
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
-      return 'Incorrect email or password. Please check your details and try again.';
     case 'auth/user-not-found':
-      return 'No account found for this email address. Switch to Create Account to sign up.';
+      return 'Invalid email or password. Please check your details and try again.';
     case 'auth/invalid-email':
       return 'Please enter a valid email address.';
     case 'auth/email-already-in-use':
-      return 'This email is already registered. Switch to Sign In or use Forgot Password.';
+      return 'Unable to create an account with these details. If you already have an account, sign in or reset your password.';
     case 'auth/weak-password':
       return 'Password is too weak. Use at least 6 characters with a mix of letters and numbers.';
     case 'auth/user-disabled':
-      return 'This account has been disabled. Contact support if you think this is a mistake.';
+      return 'Unable to sign in to this account. Please contact support for assistance.';
     case 'auth/too-many-requests':
-      return 'Too many attempts. Please wait a minute and try again.';
+      return 'Too many failed attempts. Please wait before trying again.';
     case 'auth/network-request-failed':
       return 'Network error. Check your internet connection and try again.';
     case 'auth/operation-not-allowed':
       return `${contextLabel} is not enabled in Firebase Console → Authentication → Sign-in method yet. Use another sign-in option or Guest.`;
     default:
       return rawMessage && rawMessage.trim() ? rawMessage : `${contextLabel} failed. Please try again.`;
+  }
+}
+
+type AuthThrottleScope = 'login' | 'signup' | 'forgot' | 'otp';
+
+interface AttemptThrottleResponse {
+  ok?: boolean;
+  locked?: boolean;
+  failedAttempts?: number;
+  remainingAttempts?: number;
+  retryAfterSec?: number;
+  error?: string;
+}
+
+const GENERIC_RESET_CONFIRMATION =
+  'If an account exists for that email, a password reset link has been sent. Check your inbox and spam folder.';
+
+function formatCooldownTime(totalSeconds: number): string {
+  const safe = Math.max(0, Math.ceil(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+async function fetchAttemptStatus(
+  email: string,
+  scope: AuthThrottleScope,
+): Promise<AttemptThrottleResponse> {
+  try {
+    const resp = await fetch('/api/auth/attempt/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, scope }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as AttemptThrottleResponse;
+    if (resp.status === 429) {
+      return {
+        ...data,
+        ok: false,
+        locked: true,
+        retryAfterSec: Math.max(1, Number(data.retryAfterSec) || 60),
+      };
+    }
+    return data;
+  } catch {
+    return { ok: true, locked: false };
+  }
+}
+
+async function reportAttemptFailure(
+  email: string,
+  scope: AuthThrottleScope,
+  providerRateLimited = false,
+): Promise<AttemptThrottleResponse> {
+  try {
+    const resp = await fetch('/api/auth/attempt/record-failure', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        scope,
+        ...(providerRateLimited ? { providerRateLimited: true } : {}),
+      }),
+    });
+    const data = (await resp.json().catch(() => ({}))) as AttemptThrottleResponse;
+    if (resp.status === 429) {
+      return {
+        ...data,
+        ok: false,
+        locked: true,
+        retryAfterSec: Math.max(1, Number(data.retryAfterSec) || 900),
+      };
+    }
+    return data;
+  } catch {
+    return { ok: true, locked: false };
+  }
+}
+
+async function clearAttemptCounter(
+  idToken: string,
+  email: string,
+  scope: AuthThrottleScope,
+): Promise<void> {
+  try {
+    await fetch('/api/auth/attempt/clear', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ email, scope }),
+    });
+  } catch {
+    // non-fatal cleanup
   }
 }
 
@@ -228,6 +322,8 @@ export function AuthCardForm({
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [errorSeq, setErrorSeq] = useState(0);
   const [info, setInfo] = useState<string | null>(null);
+  const [lockoutRemainingSec, setLockoutRemainingSec] = useState(0);
+  const [remainingAttempts, setRemainingAttempts] = useState<number | null>(null);
 
   const nativePollTimerRef = useRef<number | null>(null);
   const nativeAuthSessionRef = useRef<{ state: string; pollToken: string } | null>(null);
@@ -265,6 +361,14 @@ export function AuthCardForm({
     }, 1000);
     return () => window.clearInterval(id);
   }, [resendCooldownSec]);
+
+  useEffect(() => {
+    if (lockoutRemainingSec <= 0) return;
+    const id = window.setInterval(() => {
+      setLockoutRemainingSec((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [lockoutRemainingSec]);
 
   const clearNativePolling = () => {
     nativePollAbortRef.current = true;
@@ -342,6 +446,7 @@ export function AuthCardForm({
     setError(null);
     setOauthError(null);
     setInfo(null);
+    setRemainingAttempts(null);
     setAuthConfirmed(false);
     setOtpSent(false);
     setOtpCode('');
@@ -722,16 +827,61 @@ export function AuthCardForm({
       return;
     }
 
+    if (lockoutRemainingSec > 0) {
+      raiseError(
+        `Too many failed attempts. Please wait ${formatCooldownTime(lockoutRemainingSec)} before trying again.`,
+      );
+      return;
+    }
+
+    const activeScope: AuthThrottleScope =
+      mode === 'forgot' ? 'forgot' : mode === 'signup' ? 'signup' : 'login';
+
+    // Authoritative server-side pre-flight check (per-IP & HMAC-hashed account lockout)
+    const preflight = await fetchAttemptStatus(trimmedEmail, activeScope);
+    if (preflight.locked) {
+      const waitSec = Math.max(1, Number(preflight.retryAfterSec) || 900);
+      setLockoutRemainingSec(waitSec);
+      setRemainingAttempts(0);
+      raiseError(
+        `Too many failed attempts. Please wait ${formatCooldownTime(waitSec)} before trying again.`,
+      );
+      return;
+    }
+    if (typeof preflight.remainingAttempts === 'number') {
+      setRemainingAttempts(preflight.remainingAttempts);
+    }
+
     if (mode === 'forgot') {
       setLoadingBtn('submit');
       setLoadingStage('Sending secure reset link...');
       setLoadingProgress(58);
       try {
         await sendPasswordResetEmail(auth, trimmedEmail);
+        await reportAttemptFailure(trimmedEmail, 'forgot', false);
         setLoadingProgress(100);
-        setInfo('Password reset link sent. Check your inbox and spam folder.');
+        setInfo(GENERIC_RESET_CONFIRMATION);
       } catch (err) {
-        raiseError(formatFirebaseAuthError(err, 'Password Reset'));
+        const code = (err as { code?: string })?.code || '';
+        const failureMeta = await reportAttemptFailure(
+          trimmedEmail,
+          'forgot',
+          code === 'auth/too-many-requests',
+        );
+        if (failureMeta.locked) {
+          const waitSec = Math.max(1, Number(failureMeta.retryAfterSec) || 900);
+          setLockoutRemainingSec(waitSec);
+          setRemainingAttempts(0);
+          raiseError(
+            `Too many reset requests. Please wait ${formatCooldownTime(waitSec)} before trying again.`,
+          );
+        } else if (code === 'auth/user-not-found') {
+          // Never reveal whether an email address is registered on password reset
+          setLoadingProgress(100);
+          setInfo(GENERIC_RESET_CONFIRMATION);
+        } else {
+          raiseError(formatFirebaseAuthError(err, 'Password Reset'));
+        }
       } finally {
         setLoadingBtn(null);
       }
@@ -819,12 +969,15 @@ export function AuthCardForm({
         const cred = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
         await updateProfile(cred.user, { displayName: name.trim().slice(0, 80) });
         sendEmailVerification(cred.user).catch(() => {});
+        const signupToken = await cred.user.getIdToken();
+        void clearAttemptCounter(signupToken, trimmedEmail, 'signup');
+        setLockoutRemainingSec(0);
+        setRemainingAttempts(null);
 
         if (activeProof) {
           setLoadingStage('Binding verified mobile number...');
-          const idToken = await cred.user.getIdToken();
           const linkRes = await linkVerifiedPhoneToAccount({
-            idToken,
+            idToken: signupToken,
             verificationProof: activeProof.verificationProof,
             phoneE164: activeProof.phoneE164,
           });
@@ -837,14 +990,19 @@ export function AuthCardForm({
         setLoadingStage('Securing session...');
         setLoadingProgress(78);
         const cred = await signInWithEmailAndPassword(auth, trimmedEmail, password);
-        if (activeProof && cred.user) {
-          const idToken = await cred.user.getIdToken();
-          await linkVerifiedPhoneToAccount({
-            idToken,
-            verificationProof: activeProof.verificationProof,
-            phoneE164: activeProof.phoneE164,
-          }).catch(() => {});
-          await refreshPhoneStatus().catch(() => {});
+        if (cred.user) {
+          const loginToken = await cred.user.getIdToken();
+          void clearAttemptCounter(loginToken, trimmedEmail, 'login');
+          setLockoutRemainingSec(0);
+          setRemainingAttempts(null);
+          if (activeProof) {
+            await linkVerifiedPhoneToAccount({
+              idToken: loginToken,
+              verificationProof: activeProof.verificationProof,
+              phoneE164: activeProof.phoneE164,
+            }).catch(() => {});
+            await refreshPhoneStatus().catch(() => {});
+          }
         }
       }
       setAuthConfirmed(true);
@@ -852,6 +1010,33 @@ export function AuthCardForm({
       setLoadingProgress(100);
       onAuthSuccess?.();
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      const isThrottleTrigger =
+        code === 'auth/too-many-requests' ||
+        code === 'auth/invalid-credential' ||
+        code === 'auth/wrong-password' ||
+        code === 'auth/user-not-found' ||
+        code === 'auth/email-already-in-use';
+
+      if (isThrottleTrigger) {
+        const failureMeta = await reportAttemptFailure(
+          trimmedEmail,
+          activeScope,
+          code === 'auth/too-many-requests',
+        );
+        if (failureMeta.locked) {
+          const waitSec = Math.max(1, Number(failureMeta.retryAfterSec) || 900);
+          setLockoutRemainingSec(waitSec);
+          setRemainingAttempts(0);
+          raiseError(
+            `Too many failed attempts. Please wait ${formatCooldownTime(waitSec)} before trying again.`,
+          );
+          return;
+        }
+        if (typeof failureMeta.remainingAttempts === 'number') {
+          setRemainingAttempts(failureMeta.remainingAttempts);
+        }
+      }
       raiseError(
         formatFirebaseAuthError(
           err,
@@ -1908,7 +2093,28 @@ export function AuthCardForm({
             )}
 
             <AnimatePresence mode="wait">
-              {error && (
+              {lockoutRemainingSec > 0 && (
+                <motion.div
+                  key="auth-lockout-banner"
+                  role="alert"
+                  aria-live="polite"
+                  initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  className="flex items-start gap-2 text-[11px] text-[#FFFFFF] bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg px-2.5 py-2 leading-snug"
+                >
+                  <Clock className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#0A7AFF]" />
+                  <span>
+                    Too many failed attempts. Please wait{' '}
+                    <strong className="font-mono tabular-nums">
+                      {formatCooldownTime(lockoutRemainingSec)}
+                    </strong>{' '}
+                    before trying again.
+                  </span>
+                </motion.div>
+              )}
+              {lockoutRemainingSec === 0 && error && (
                 <motion.p
                   key={`err-${errorSeq}`}
                   role="alert"
@@ -1923,7 +2129,15 @@ export function AuthCardForm({
                   className="flex items-start gap-2 text-[11px] text-[#FFFFFF] bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-lg px-2.5 py-2 leading-snug"
                 >
                   <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                  <span>{error}</span>
+                  <span>
+                    {error}
+                    {remainingAttempts !== null &&
+                    remainingAttempts > 0 &&
+                    remainingAttempts <= 2 &&
+                    mode === 'login'
+                      ? ` (${remainingAttempts} attempt${remainingAttempts === 1 ? '' : 's'} remaining before a 15-minute cooldown.)`
+                      : ''}
+                  </span>
                 </motion.p>
               )}
               {info && (
@@ -1944,17 +2158,20 @@ export function AuthCardForm({
 
             <AuthRippleButton
               type="submit"
-              disabled={loadingBtn !== null}
+              disabled={loadingBtn !== null || lockoutRemainingSec > 0}
               rippleColor="rgba(0, 0, 0, 0.2)"
               className={`w-full ${btnHeight} rounded-xl bg-[#FFFFFF] text-[#000000] hover:bg-[#E4E4E7] text-sm font-semibold flex items-center justify-center disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FFFFFF]`}
             >
               {loadingBtn === 'submit' && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
-              <span>
-                {mode === 'login'
-                  ? `Sign In as ${roleLabel}`
-                  : mode === 'signup'
-                    ? `Create ${roleLabel} Account`
-                    : 'Send Reset Link'}
+              {lockoutRemainingSec > 0 && <Clock className="w-4 h-4 shrink-0" />}
+              <span className={lockoutRemainingSec > 0 ? 'font-mono tabular-nums' : ''}>
+                {lockoutRemainingSec > 0
+                  ? `Locked (${formatCooldownTime(lockoutRemainingSec)})`
+                  : mode === 'login'
+                    ? `Sign In as ${roleLabel}`
+                    : mode === 'signup'
+                      ? `Create ${roleLabel} Account`
+                      : 'Send Reset Link'}
               </span>
             </AuthRippleButton>
           </motion.form>

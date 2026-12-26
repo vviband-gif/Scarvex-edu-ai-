@@ -1,0 +1,54 @@
+rules_version = '2';
+
+// SCARVEX Firebase Cloud Storage Security Rules Template
+// Protects private user uploads (Image-to-3D inputs) and generated TRELLIS 3D outputs.
+// Deploy via Firebase Console or CLI: firebase deploy --only storage
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default deny
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && (
+          request.auth.token.email_verified == true
+          || (request.auth.token.phone_number is string && request.auth.token.phone_number.size() >= 8)
+        );
+    }
+
+    function isValidImageUpload() {
+      return request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp)');
+    }
+
+    function isValidModelUpload() {
+      return request.resource.size > 0
+        && request.resource.size <= 50 * 1024 * 1024
+        && (
+          request.resource.contentType == 'model/gltf-binary'
+          || request.resource.contentType == 'text/plain'
+          || request.resource.contentType == 'application/octet-stream'
+        );
+    }
+
+    // Owner-private Microsoft TRELLIS uploads & generated 3D assets
+    match /users/{userId}/trellis/{projectId}/{fileName} {
+      allow read: if isSignedIn() && request.auth.uid == userId;
+      allow create, update: if isVerifiedOwner(userId)
+        && projectId.matches('^[a-zA-Z0-9_-]{1,128}$')
+        && (
+          (fileName.matches('^input\\.(png|jpg|jpeg|webp)$') && isValidImageUpload())
+          || (fileName.matches('^model\\.(glb|obj|ply)$') && isValidModelUpload())
+        );
+      allow delete: if isVerifiedOwner(userId);
+    }
+  }
+}

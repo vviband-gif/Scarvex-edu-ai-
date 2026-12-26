@@ -1,13 +1,23 @@
 import React from 'react';
 import { AlertTriangle, Home, RefreshCw } from 'lucide-react';
 
+interface ErrorBoundaryProps {
+  children: React.ReactNode;
+  /** 'fullscreen' for app root, 'panel' for isolated workspace views */
+  variant?: 'fullscreen' | 'panel';
+  /** Changing this key resets a caught panel error (e.g. active route/tab) */
+  resetKey?: string | number;
+  /** Optional custom title for panel fallback */
+  title?: string;
+}
+
 interface State {
   hasError: boolean;
   message: string;
 }
 
-export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
-  constructor(props: { children: React.ReactNode }) {
+export class ErrorBoundary extends React.Component<ErrorBoundaryProps, State> {
+  constructor(props: ErrorBoundaryProps) {
     super(props);
     this.state = { hasError: false, message: '' };
   }
@@ -17,6 +27,12 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
       hasError: true,
       message: error?.message || 'An unexpected error occurred.',
     };
+  }
+
+  componentDidUpdate(prevProps: ErrorBoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false, message: '' });
+    }
   }
 
   componentDidCatch(error: Error) {
@@ -33,6 +49,49 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
         }
       } catch {
         // plain string message
+      }
+
+      if (this.props.variant === 'panel') {
+        return (
+          <div
+            role="alert"
+            className="my-6 mx-auto max-w-lg rounded-2xl border border-[var(--border)] bg-[var(--card)] p-6 space-y-4 text-[var(--text)]"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-dim)]">
+                  Panel Recovery
+                </p>
+                <h2 className="font-display text-base font-semibold text-[var(--text)]">
+                  {this.props.title || 'This module ran into an error'}
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed break-words">
+                  {displayMsg}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, message: '' })}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-[var(--accent-accessible-bg,var(--accent))] text-[var(--accent-fg)] hover:opacity-90 transition-all active:scale-[0.98]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Retry Module
+              </button>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-medium rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--border-strong)] transition-all active:scale-[0.98]"
+              >
+                Reload App
+              </button>
+            </div>
+          </div>
+        );
       }
 
       return (

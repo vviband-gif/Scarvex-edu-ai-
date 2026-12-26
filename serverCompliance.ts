@@ -12,6 +12,7 @@
 import type express from 'express';
 import { verifyFirebaseIdToken } from './serverConnect.ts';
 import { getRecentServerEvents, recordServerEvent } from './serverAdmin.ts';
+import { validateStrictObject } from './serverAuthSecurity.ts';
 
 export interface ProcessorDisclosure {
   id: string;
@@ -337,13 +338,35 @@ export function registerComplianceRoutes(app: express.Express): void {
     });
   });
 
-  // Functional CAN-SPAM marketing opt-out / unsubscribe endpoint (non-enumerating)
+  const optOutRateMap = new Map<string, number[]>();
+  // Functional CAN-SPAM marketing opt-out / unsubscribe endpoint (non-enumerating, rate-limited)
   app.post('/api/compliance/marketing-opt-out', (req, res) => {
-    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (!rawEmail || rawEmail.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
-      res.status(400).json({ error: 'Please provide a valid email address.' });
+    const ip = String(req.ip || req.socket?.remoteAddress || 'anon').slice(0, 64);
+    const now = Date.now();
+    const hits = (optOutRateMap.get(ip) ?? []).filter((t) => now - t < 15 * 60_000);
+    if (hits.length >= 10) {
+      res.setHeader('Retry-After', '60');
+      res.status(429).json({ error: 'Too many opt-out requests from this network. Please retry shortly.' });
       return;
     }
+    hits.push(now);
+    optOutRateMap.set(ip, hits);
+    if (optOutRateMap.size > 2000) {
+      for (const [k, v] of optOutRateMap) {
+        if (v.every((t) => now - t >= 15 * 60_000)) optOutRateMap.delete(k);
+      }
+    }
+    const bodyCheck = validateStrictObject<{ email: string }>(req.body, {
+      email: { type: 'string', required: true, email: true, maxLength: 160 },
+    });
+    if (!bodyCheck.ok) {
+      res.status(bodyCheck.status).json({
+        error: bodyCheck.fields?.email ? 'Please provide a valid email address.' : bodyCheck.error,
+        fields: bodyCheck.fields,
+      });
+      return;
+    }
+    const rawEmail = bodyCheck.value.email.toLowerCase();
     if (marketingOptOuts.size < MAX_OPT_OUTS) {
       marketingOptOuts.add(rawEmail);
     }
@@ -407,22 +430,30 @@ export function registerComplianceRoutes(app: express.Express): void {
     const admin = await requireVerifiedAdmin(req, res);
     if (!admin) return;
 
-    const title = typeof req.body?.title === 'string' ? req.body.title.trim().slice(0, 140) : '';
-    const summary = typeof req.body?.summary === 'string' ? req.body.summary.trim().slice(0, 1200) : '';
-    const severityRaw = String(req.body?.severity || 'medium');
-    const categoryRaw = String(req.body?.category || 'security');
-
-    if (title.length < 3 || summary.length < 5) {
-      res.status(400).json({ error: 'Incident title and summary are required.' });
+    const bodyCheck = validateStrictObject<{
+      title: string;
+      summary: string;
+      severity?: ComplianceIncident['severity'];
+      category?: ComplianceIncident['category'];
+    }>(req.body, {
+      title: { type: 'string', required: true, minLength: 3, maxLength: 140 },
+      summary: { type: 'string', required: true, minLength: 5, maxLength: 1200 },
+      severity: { type: 'string', required: false, enum: ['low', 'medium', 'high', 'critical'] },
+      category: {
+        type: 'string',
+        required: false,
+        enum: ['security', 'privacy', 'child_safety', 'ai_safety', 'availability'],
+      },
+    });
+    if (!bodyCheck.ok) {
+      res.status(bodyCheck.status).json({ error: bodyCheck.error, fields: bodyCheck.fields });
       return;
     }
 
-    const severity = ['low', 'medium', 'high', 'critical'].includes(severityRaw)
-      ? (severityRaw as ComplianceIncident['severity'])
-      : 'medium';
-    const category = ['security', 'privacy', 'child_safety', 'ai_safety', 'availability'].includes(categoryRaw)
-      ? (categoryRaw as ComplianceIncident['category'])
-      : 'security';
+    const title = bodyCheck.value.title;
+    const summary = bodyCheck.value.summary;
+    const severity: ComplianceIncident['severity'] = bodyCheck.value.severity || 'medium';
+    const category: ComplianceIncident['category'] = bodyCheck.value.category || 'security';
 
     const now = new Date().toISOString();
     const incident: ComplianceIncident = {
