@@ -109,6 +109,37 @@ export function buildSafeModelConfig(
  * failover between gemini-4-hydrogen and gemini-3.5-flash-lite, plus strict
  * ThinkingLevel safety so ThinkingLevel.MINIMAL is never sent to Gemini 4.
  */
+const modelCooldownUntil = new Map<string, number>();
+
+async function withAiTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timeout after ${ms}ms`)), ms);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+function isModelCoolingDown(model: string): boolean {
+  const until = modelCooldownUntil.get(model) || 0;
+  return Date.now() < until;
+}
+
+function markModelCooldown(model: string, err: unknown): void {
+  const raw = err instanceof Error ? err.message.toLowerCase() : String(err ?? '').toLowerCase();
+  const status = (err as { status?: number; code?: number })?.status ?? (err as { code?: number })?.code;
+  if (status === 429 || raw.includes('429') || raw.includes('resource_exhausted') || raw.includes('quota')) {
+    modelCooldownUntil.set(model, Date.now() + 5 * 60_000);
+  } else if (raw.includes('timeout')) {
+    modelCooldownUntil.set(model, Date.now() + 60_000);
+  }
+}
+
 export async function generateContentResilient(
   ai: GoogleGenAI,
   params: {
@@ -119,41 +150,55 @@ export async function generateContentResilient(
 ): Promise<GenerateContentResponse> {
   const primaryModel = params.model || MODEL_PRIMARY;
   const hasTools = Boolean(params.config && Array.isArray(params.config.tools) && params.config.tools.length > 0);
+  const preferLite = !hasTools && isModelCoolingDown(primaryModel);
 
   // If tools like urlContext/googleSearch are attached, keep attempts on MODEL_PRIMARY
   const attempts: Array<{ model: string; thinkingLevel?: ThinkingLevel; waitMs: number }> = hasTools
     ? [
         { model: primaryModel, thinkingLevel: ThinkingLevel.LOW, waitMs: 0 },
         { model: primaryModel, thinkingLevel: ThinkingLevel.LOW, waitMs: 450 },
-        { model: primaryModel, thinkingLevel: ThinkingLevel.LOW, waitMs: 1100 },
       ]
-    : [
-        { model: primaryModel, thinkingLevel: ThinkingLevel.LOW, waitMs: 0 },
-        { model: MODEL_LIGHTNING, thinkingLevel: undefined, waitMs: 0 },
-        { model: primaryModel, thinkingLevel: ThinkingLevel.LOW, waitMs: 400 },
-        { model: MODEL_LIGHTNING, thinkingLevel: undefined, waitMs: 800 },
-      ];
+    : preferLite
+      ? [
+          { model: MODEL_LIGHTNING, thinkingLevel: undefined, waitMs: 0 },
+          { model: primaryModel, thinkingLevel: ThinkingLevel.LOW, waitMs: 0 },
+          { model: MODEL_LIGHTNING, thinkingLevel: undefined, waitMs: 400 },
+        ]
+      : [
+          { model: primaryModel, thinkingLevel: ThinkingLevel.LOW, waitMs: 0 },
+          { model: MODEL_LIGHTNING, thinkingLevel: undefined, waitMs: 0 },
+          { model: MODEL_LIGHTNING, thinkingLevel: undefined, waitMs: 500 },
+        ];
 
   let lastErr: unknown = null;
   for (const attempt of attempts) {
     if (attempt.waitMs > 0) await delay(attempt.waitMs);
     try {
       const safeConfig = buildSafeModelConfig(attempt.model, params.config, attempt.thinkingLevel);
-      const resp = await ai.models.generateContent({
-        model: attempt.model,
-        contents: params.contents as never,
-        ...(safeConfig ? { config: safeConfig as never } : {}),
-      });
+      const resp = await withAiTimeout(
+        ai.models.generateContent({
+          model: attempt.model,
+          contents: params.contents as never,
+          ...(safeConfig ? { config: safeConfig as never } : {}),
+        }),
+        attempt.model === MODEL_LIGHTNING ? 12_000 : 9_000,
+        attempt.model,
+      );
       if ((resp.text ?? '').trim().length > 0) {
         return resp;
       }
       throw new Error('Empty response received from AI model.');
     } catch (err) {
       lastErr = err;
+      markModelCooldown(attempt.model, err);
       if (!isTransientGeminiError(err)) {
         throw err;
       }
-      console.warn(`[AI Resilient Failover] ${attempt.model} error, trying next fallback...`);
+      const errStatus =
+        (err as { status?: number; code?: number })?.status ??
+        (err as { code?: number })?.code ??
+        'transient';
+      console.info(`[AI Resilient Failover] ${attempt.model} (${errStatus}), trying next fallback...`);
     }
   }
 

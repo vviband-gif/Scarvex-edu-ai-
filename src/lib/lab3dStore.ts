@@ -368,10 +368,14 @@ export async function askLabAssistantApi(payload: {
   circuitCode?: string;
 }): Promise<{ reply: string }> {
   const headers = await getAuthHeaders();
-  const resp = await fetch('/api/lab/assistant', {
+  const { resilientFetch } = await import('./resilientFetch');
+  const resp = await resilientFetch('/api/lab/assistant', {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
+    retries: 2,
+    timeoutMs: 30_000,
+    friendlyFallback: 'AI Lab Assistant could not reach the server. Please tap Retry.',
   });
   const json = await resp.json().catch(() => ({}));
   if (!resp.ok) {
@@ -391,10 +395,14 @@ export async function generateLabExperimentApi(prompt: string): Promise<{
   safetyNotice?: string;
 }> {
   const headers = await getAuthHeaders();
-  const resp = await fetch('/api/lab/generate-experiment', {
+  const { resilientFetch } = await import('./resilientFetch');
+  const resp = await resilientFetch('/api/lab/generate-experiment', {
     method: 'POST',
     headers,
     body: JSON.stringify({ prompt }),
+    retries: 2,
+    timeoutMs: 30_000,
+    friendlyFallback: 'AI Experiment Generator could not reach the server. Please tap Retry.',
   });
   const json = await resp.json().catch(() => ({}));
   if (!resp.ok) {
@@ -421,10 +429,14 @@ export async function draftLabReportApi(payload: {
   vivaNotes?: Array<{ question: string; answer: string }>;
 }> {
   const headers = await getAuthHeaders();
-  const resp = await fetch('/api/lab/report', {
+  const { resilientFetch } = await import('./resilientFetch');
+  const resp = await resilientFetch('/api/lab/report', {
     method: 'POST',
     headers,
     body: JSON.stringify(payload),
+    retries: 2,
+    timeoutMs: 30_000,
+    friendlyFallback: 'Unable to reach the report service right now. Please tap Retry.',
   });
   const json = await resp.json().catch(() => ({}));
   if (!resp.ok) {

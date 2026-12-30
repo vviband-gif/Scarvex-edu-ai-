@@ -99,26 +99,29 @@ function makeBreadboardTexture(): THREE.CanvasTexture {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.fillStyle = '#D0D0D0';
+    ctx.fillStyle = '#eceef2';
     ctx.fillRect(0, 0, 512, 256);
-    // Power rails
-    ctx.fillStyle = '#808080';
-    ctx.fillRect(16, 14, 480, 4);
-    ctx.fillStyle = '#808080';
-    ctx.fillRect(16, 26, 480, 4);
-    ctx.fillStyle = '#808080';
+    // Power rails (realistic red + / blue -)
+    ctx.fillStyle = '#d94848';
+    ctx.fillRect(16, 12, 480, 4);
     ctx.fillRect(16, 224, 480, 4);
-    ctx.fillStyle = '#808080';
-    ctx.fillRect(16, 236, 480, 4);
-    // Center trough
-    ctx.fillStyle = '#D0D0D0';
-    ctx.fillRect(16, 120, 480, 16);
-    // Tie-point holes
-    ctx.fillStyle = '#303030';
+    ctx.fillStyle = '#2f6fd6';
+    ctx.fillRect(16, 26, 480, 4);
+    ctx.fillRect(16, 238, 480, 4);
+    // Center DIP IC trough
+    ctx.fillStyle = '#cfd5df';
+    ctx.fillRect(12, 118, 488, 20);
+    ctx.fillStyle = '#b4bcc8';
+    ctx.fillRect(12, 118, 488, 3);
+    // Tie-point metallic sockets
     for (let x = 26; x < 490; x += 15) {
       for (let row = 0; row < 5; row++) {
+        ctx.fillStyle = '#202630';
         ctx.fillRect(x, 44 + row * 14, 6, 6);
         ctx.fillRect(x, 148 + row * 14, 6, 6);
+        ctx.fillStyle = '#9aa3b2';
+        ctx.fillRect(x + 1, 45 + row * 14, 2, 2);
+        ctx.fillRect(x + 1, 149 + row * 14, 2, 2);
       }
     }
   }
@@ -127,29 +130,67 @@ function makeBreadboardTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function makeOpticalBenchTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#1b212b';
+    ctx.fillRect(0, 0, 512, 512);
+    // Fine brushed anodized streak lines
+    for (let y = 0; y < 512; y += 2) {
+      const a = 0.02 + ((y * 37) % 10) * 0.004;
+      ctx.fillStyle = `rgba(255,255,255,${a})`;
+      ctx.fillRect(0, y, 512, 1);
+    }
+    // M6 tapped hole grid
+    for (let y = 16; y < 512; y += 32) {
+      for (let x = 16; x < 512; x += 32) {
+        ctx.fillStyle = '#0d1117';
+        ctx.beginPath();
+        ctx.arc(x, y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(175, 195, 220, 0.22)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(x, y, 4.1, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  return tex;
+}
+
 function makeSpurGearMesh(teeth: number, radius: number, thickness: number, color: number): THREE.Group {
   const group = new THREE.Group();
+  const safeColor = color === 0x808080 ? 0xbec8d6 : color;
   const metalMat = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.28,
-    metalness: 0.78,
+    color: safeColor,
+    roughness: 0.22,
+    metalness: 0.88,
   });
   const hubMat = new THREE.MeshStandardMaterial({
-    color: 0x303030,
-    roughness: 0.55,
-    metalness: 0.5,
+    color: 0xc99650,
+    roughness: 0.28,
+    metalness: 0.88,
   });
-  const disk = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, thickness, 28), metalMat);
+  const disk = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, thickness, 36), metalMat);
   disk.rotation.x = Math.PI / 2;
   group.add(disk);
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.34, radius * 0.34, thickness * 1.45, 18), hubMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.34, radius * 0.34, thickness * 1.48, 24), hubMat);
   hub.rotation.x = Math.PI / 2;
   group.add(hub);
 
-  const toothW = (2 * Math.PI * radius) / (teeth * 2.2);
+  const toothW = (2 * Math.PI * radius) / (teeth * 2.1);
   const toothH = Math.min(0.24, radius * 0.22);
-  const toothGeo = new THREE.BoxGeometry(toothW, toothH, thickness * 0.92);
+  const toothGeo = new THREE.BoxGeometry(toothW, toothH, thickness * 0.94);
   for (let i = 0; i < teeth; i++) {
     const ang = (i / teeth) * Math.PI * 2;
     const t = new THREE.Mesh(toothGeo, metalMat);
@@ -196,18 +237,25 @@ export function buildLab3DScene(
     disposeObject3D(root);
   };
 
-  // Helper reusable bench platform
+  // Helper reusable anodized optical breadboard platform
   const addLabPlatform = (w = 10, d = 6, y = -0.16) => {
+    const benchTex = makeOpticalBenchTexture();
+    disposableTextures.push(benchTex);
     const plat = new THREE.Mesh(
       new THREE.BoxGeometry(w, 0.32, d),
-      new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.72, metalness: 0.22 }),
+      new THREE.MeshStandardMaterial({
+        map: benchTex,
+        color: 0xffffff,
+        roughness: 0.42,
+        metalness: 0.55,
+      }),
     );
     plat.position.y = y;
     plat.receiveShadow = !isSoftwareGl;
     root.add(plat);
     const trim = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.08, 0.06, d + 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x303030, roughness: 0.35, metalness: 0.6 }),
+      new THREE.BoxGeometry(w + 0.1, 0.06, d + 0.1),
+      new THREE.MeshStandardMaterial({ color: 0x4b5568, roughness: 0.26, metalness: 0.85 }),
     );
     trim.position.y = y + 0.14;
     root.add(trim);
@@ -218,15 +266,15 @@ export function buildLab3DScene(
     addLabPlatform(12, 4.4);
     const cannonGroup = new THREE.Group();
     const base = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.58, 0.35, 18),
-      new THREE.MeshStandardMaterial({ color: 0x303030, roughness: 0.4, metalness: 0.75 }),
+      new THREE.CylinderGeometry(0.45, 0.58, 0.35, 28),
+      new THREE.MeshStandardMaterial({ color: 0x2d3748, roughness: 0.32, metalness: 0.82 }),
     );
     base.position.y = 0.18;
     const barrelPivot = new THREE.Group();
     barrelPivot.position.set(0, 0.45, 0);
     const barrel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.14, 0.2, 1.3, 18),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.28, metalness: 0.65 }),
+      new THREE.CylinderGeometry(0.14, 0.2, 1.3, 28),
+      new THREE.MeshStandardMaterial({ color: 0xc2ccd9, roughness: 0.2, metalness: 0.9 }),
     );
     barrel.rotation.z = -Math.PI / 2;
     barrel.position.x = 0.55;
@@ -237,8 +285,8 @@ export function buildLab3DScene(
     tagInspectable(cannonGroup, 'cannon', 'Ballistic Launcher', 'Launch Actuator', 'Sets initial speed v₀ and elevation angle θ.', clickables);
 
     const ball = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 20, 20),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.2, metalness: 0.85, emissive: 0x808080, emissiveIntensity: 0.25 }),
+      new THREE.SphereGeometry(0.22, 28, 24),
+      new THREE.MeshStandardMaterial({ color: 0xd98a4e, roughness: 0.18, metalness: 0.9, emissive: 0x994c1a, emissiveIntensity: 0.18 }),
     );
     ball.castShadow = !isSoftwareGl;
     root.add(ball);
@@ -246,7 +294,7 @@ export function buildLab3DScene(
 
     const apexBeacon = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.22, 0),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.25, metalness: 0.4, emissive: 0x808080, emissiveIntensity: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: 0x4ea8ff, roughness: 0.22, metalness: 0.4, emissive: 0x1d70c8, emissiveIntensity: 0.5 }),
     );
     root.add(apexBeacon);
     tagInspectable(apexBeacon, 'apex', 'Apex Beacon', 'Maximum Height', 'Vertical velocity vy = 0 m/s at this exact peak.', clickables);
@@ -581,7 +629,7 @@ export function buildLab3DScene(
     imgArrow.position.set(4.0, 1.6, 0);
     root.add(imgArrow);
 
-    const fPinLeft = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), new THREE.MeshBasicMaterial({ color: 0x808080 }));
+    const fPinLeft = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 12), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.4, roughness: 0.3 }));
     const fPinRight = fPinLeft.clone();
     fPinLeft.position.set(-2.2, 1.6, 0);
     fPinRight.position.set(2.2, 1.6, 0);
@@ -594,9 +642,9 @@ export function buildLab3DScene(
       root.add(l);
       return l;
     };
-    const ray1 = makeRay(0xd0d0d0);
-    const ray2 = makeRay(0x808080);
-    const ray3 = makeRay(0x808080);
+    const ray1 = makeRay(0x38bdf8);
+    const ray2 = makeRay(0xf59e0b);
+    const ray3 = makeRay(0x34d399);
 
     return {
       root,
@@ -644,9 +692,9 @@ export function buildLab3DScene(
   if (family === 'physics_electromagnetism') {
     addLabPlatform(10, 5);
     const coilGroup = new THREE.Group();
-    const copperMat = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.25, metalness: 0.85 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xc87542, roughness: 0.24, metalness: 0.92 });
     for (let i = 0; i < 12; i++) {
-      const turn = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.07, 10, 28), copperMat);
+      const turn = new THREE.Mesh(new THREE.TorusGeometry(0.85, 0.07, 14, 36), copperMat);
       turn.rotation.y = Math.PI / 2;
       turn.position.set(-1.3 + i * 0.24, 1.6, 0);
       coilGroup.add(turn);
@@ -657,19 +705,19 @@ export function buildLab3DScene(
     const magnetGroup = new THREE.Group();
     const north = new THREE.Mesh(
       new THREE.BoxGeometry(1.1, 0.45, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.35, metalness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: 0xdc4446, roughness: 0.32, metalness: 0.35 }),
     );
     north.position.x = 0.55;
     const south = new THREE.Mesh(
       new THREE.BoxGeometry(1.1, 0.45, 0.45),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.35, metalness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.32, metalness: 0.35 }),
     );
     south.position.x = -0.55;
     magnetGroup.add(north, south);
     for (let i = 0; i < 3; i++) {
       const fieldLoop = new THREE.Mesh(
-        new THREE.TorusGeometry(0.95 + i * 0.35, 0.018, 6, 28),
-        new THREE.MeshBasicMaterial({ color: 0x808080, transparent: true, opacity: 0.45 }),
+        new THREE.TorusGeometry(0.95 + i * 0.35, 0.018, 8, 36),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.42 }),
       );
       fieldLoop.rotation.x = (i * Math.PI) / 3;
       magnetGroup.add(fieldLoop);
@@ -680,8 +728,8 @@ export function buildLab3DScene(
 
     // Galvanometer gauge
     const meter = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.75, 0.75, 0.22, 24),
-      new THREE.MeshStandardMaterial({ color: 0x303030, roughness: 0.4, metalness: 0.6 }),
+      new THREE.CylinderGeometry(0.75, 0.75, 0.22, 32),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.35, metalness: 0.65 }),
     );
     meter.rotation.x = Math.PI / 2;
     meter.position.set(3.2, 1.8, 0);
@@ -689,7 +737,7 @@ export function buildLab3DScene(
     needlePivot.position.set(3.2, 1.6, 0.14);
     const needle = new THREE.Mesh(
       new THREE.BoxGeometry(0.05, 0.58, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0x808080, emissive: 0x808080, emissiveIntensity: 0.5 }),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.65 }),
     );
     needle.position.y = 0.25;
     needlePivot.add(needle);
@@ -715,24 +763,24 @@ export function buildLab3DScene(
   if (family === 'physics_gravity_freefall') {
     addLabPlatform(8, 5);
     const tower = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.16, 6.2, 12),
-      new THREE.MeshStandardMaterial({ color: 0x303030, roughness: 0.35, metalness: 0.75 }),
+      new THREE.CylinderGeometry(0.12, 0.16, 6.2, 20),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.78 }),
     );
     tower.position.set(0, 3.1, -0.8);
     const arm = new THREE.Mesh(
       new THREE.BoxGeometry(3.6, 0.16, 0.4),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.4, metalness: 0.7 }),
+      new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.28, metalness: 0.82 }),
     );
     arm.position.set(0, 6.1, -0.5);
     root.add(tower, arm);
 
     const vacBall = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 20, 20),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.2, metalness: 0.85 }),
+      new THREE.SphereGeometry(0.32, 28, 28),
+      new THREE.MeshStandardMaterial({ color: 0xd9e2ec, roughness: 0.18, metalness: 0.92 }),
     );
     const dragBall = new THREE.Mesh(
-      new THREE.SphereGeometry(0.32, 20, 20),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.35, metalness: 0.4 }),
+      new THREE.SphereGeometry(0.32, 28, 28),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.3, metalness: 0.65 }),
     );
     vacBall.position.set(-1.1, 5.6, 0);
     dragBall.position.set(1.1, 5.6, 0);
@@ -768,10 +816,10 @@ export function buildLab3DScene(
     root.add(atomGroup);
 
     const nucGroup = new THREE.Group();
-    const pMat = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.28, metalness: 0.45 });
-    const nMat = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.45, metalness: 0.5 });
+    const pMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.26, metalness: 0.32 });
+    const nMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.36, metalness: 0.45 });
     for (let i = 0; i < 12; i++) {
-      const sph = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), i % 2 === 0 ? pMat : nMat);
+      const sph = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), i % 2 === 0 ? pMat : nMat);
       const phi = Math.acos(1 - (2 * (i + 0.5)) / 12);
       const theta = Math.PI * (1 + Math.sqrt(5)) * i;
       sph.position.set(0.24 * Math.sin(phi) * Math.cos(theta), 0.24 * Math.cos(phi), 0.24 * Math.sin(phi) * Math.sin(theta));
@@ -782,8 +830,8 @@ export function buildLab3DScene(
 
     const shellGroup = new THREE.Group();
     atomGroup.add(shellGroup);
-    const eMat = new THREE.MeshStandardMaterial({ color: 0x808080, emissive: 0x808080, emissiveIntensity: 0.8, roughness: 0.2 });
-    const ringMat = new THREE.MeshBasicMaterial({ color: 0x808080, transparent: true, opacity: 0.42 });
+    const eMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.85, roughness: 0.18 });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.42 });
 
     let lastZ = -1;
     let electronOrbiters: Array<{ mesh: THREE.Mesh; radius: number; phase: number; speed: number; tilt: number }> = [];
@@ -893,16 +941,16 @@ export function buildLab3DScene(
         const rad = (52.25 * Math.PI) / 180;
         const h1: [number, number, number] = [Math.sin(rad) * 1.45, -Math.cos(rad) * 1.45, 0];
         const h2: [number, number, number] = [-Math.sin(rad) * 1.45, -Math.cos(rad) * 1.45, 0];
-        atomMeshes.push(addAtom([0, 0.3, 0], 0.56, 0x808080, 'Oxygen (O)'));
-        atomMeshes.push(addAtom([h1[0], h1[1] + 0.3, 0], 0.34, 0xffffff, 'Hydrogen (H)'));
-        atomMeshes.push(addAtom([h2[0], h2[1] + 0.3, 0], 0.34, 0xffffff, 'Hydrogen (H)'));
+        atomMeshes.push(addAtom([0, 0.3, 0], 0.56, 0xe11d48, 'Oxygen (O)'));
+        atomMeshes.push(addAtom([h1[0], h1[1] + 0.3, 0], 0.34, 0xf8fafc, 'Hydrogen (H)'));
+        atomMeshes.push(addAtom([h2[0], h2[1] + 0.3, 0], 0.34, 0xf8fafc, 'Hydrogen (H)'));
         addBond([0, 0.3, 0], [h1[0], h1[1] + 0.3, 0]);
         addBond([0, 0.3, 0], [h2[0], h2[1] + 0.3, 0]);
       } else if (idx === 1) {
         // CO2 linear 180°
-        atomMeshes.push(addAtom([0, 0, 0], 0.5, 0x303030, 'Carbon (C)'));
-        atomMeshes.push(addAtom([-1.8, 0, 0], 0.48, 0x808080, 'Oxygen (O)'));
-        atomMeshes.push(addAtom([1.8, 0, 0], 0.48, 0x808080, 'Oxygen (O)'));
+        atomMeshes.push(addAtom([0, 0, 0], 0.5, 0x334155, 'Carbon (C)'));
+        atomMeshes.push(addAtom([-1.8, 0, 0], 0.48, 0xe11d48, 'Oxygen (O)'));
+        atomMeshes.push(addAtom([1.8, 0, 0], 0.48, 0xe11d48, 'Oxygen (O)'));
         addBond([0, 0, 0], [-1.8, 0, 0], true);
         addBond([0, 0, 0], [1.8, 0, 0], true);
       } else if (idx === 2) {
@@ -913,18 +961,18 @@ export function buildLab3DScene(
           [-1.1, 1.1, -1.1],
           [1.1, -1.1, -1.1],
         ];
-        atomMeshes.push(addAtom([0, 0, 0], 0.52, 0x303030, 'Carbon (C)'));
+        atomMeshes.push(addAtom([0, 0, 0], 0.52, 0x334155, 'Carbon (C)'));
         pts.forEach((p, k) => {
-          atomMeshes.push(addAtom(p, 0.32, 0xffffff, `Hydrogen H${k + 1}`));
+          atomMeshes.push(addAtom(p, 0.32, 0xf8fafc, `Hydrogen H${k + 1}`));
           addBond([0, 0, 0], p);
         });
       } else if (idx === 3) {
         // NH3 trigonal pyramidal
-        atomMeshes.push(addAtom([0, 0.45, 0], 0.52, 0x808080, 'Nitrogen (N)'));
+        atomMeshes.push(addAtom([0, 0.45, 0], 0.52, 0x2563eb, 'Nitrogen (N)'));
         for (let k = 0; k < 3; k++) {
           const ang = (k * Math.PI * 2) / 3;
           const p: [number, number, number] = [Math.cos(ang) * 1.35, -0.45, Math.sin(ang) * 1.35];
-          atomMeshes.push(addAtom(p, 0.32, 0xffffff, `Hydrogen H${k + 1}`));
+          atomMeshes.push(addAtom(p, 0.32, 0xf8fafc, `Hydrogen H${k + 1}`));
           addBond([0, 0.45, 0], p);
         }
       } else if (idx === 4) {
@@ -934,8 +982,8 @@ export function buildLab3DScene(
           const a = (k * Math.PI) / 3;
           cPts.push([Math.cos(a) * 1.45, Math.sin(a) * 1.45, 0]);
           const hPt: [number, number, number] = [Math.cos(a) * 2.35, Math.sin(a) * 2.35, 0];
-          atomMeshes.push(addAtom(cPts[k], 0.38, 0x303030, `Carbon C${k + 1}`));
-          atomMeshes.push(addAtom(hPt, 0.24, 0xffffff, `Hydrogen H${k + 1}`));
+          atomMeshes.push(addAtom(cPts[k], 0.38, 0x334155, `Carbon C${k + 1}`));
+          atomMeshes.push(addAtom(hPt, 0.24, 0xf8fafc, `Hydrogen H${k + 1}`));
           addBond(cPts[k], hPt);
         }
         for (let k = 0; k < 6; k++) {
@@ -951,7 +999,7 @@ export function buildLab3DScene(
                 addAtom(
                   [x * 1.05, y * 1.05, z * 1.05],
                   isNa ? 0.28 : 0.4,
-                  isNa ? 0x808080 : 0x808080,
+                  isNa ? 0x8b5cf6 : 0x22c55e,
                   isNa ? 'Sodium Ion (Na⁺)' : 'Chloride Ion (Cl⁻)',
                 ),
               );
@@ -1018,18 +1066,20 @@ export function buildLab3DScene(
     const flaskOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 1.25, 2.0, 24), glassMat);
     flaskOuter.position.set(0, 1.05, 0);
     const liquidMat = new THREE.MeshStandardMaterial({
-      color: 0x808080,
-      roughness: 0.22,
-      metalness: 0.1,
-      emissive: 0x808080,
-      emissiveIntensity: 0.2,
+      color: 0x38bdf8,
+      roughness: 0.18,
+      metalness: 0.08,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.22,
+      transparent: true,
+      opacity: 0.88,
     });
-    const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 1.16, 0.95, 24), liquidMat);
+    const liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 1.16, 0.95, 28), liquidMat);
     liquid.position.set(0, 0.52, 0);
     root.add(flaskOuter, liquid);
     tagInspectable(liquid, 'flask_liquid', 'Indicator Analyte', 'pH Solution', 'Universal indicator shifts Red (Acid) → Green (pH 7) → Violet (Base).', clickables);
 
-    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), new THREE.MeshBasicMaterial({ color: 0x808080 }));
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 12), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 0.45, roughness: 0.15 }));
     root.add(drop);
 
     const col = new THREE.Color();
@@ -1191,67 +1241,119 @@ export function buildLab3DScene(
   // ---------------- 14. BIOLOGY: 3D BEATING HUMAN HEART ----------------
   if (family === 'biology_anatomy_heart') {
     const heartGroup = new THREE.Group();
-    heartGroup.position.y = 2.0;
+    heartGroup.position.y = 2.05;
     root.add(heartGroup);
 
-    const muscleMat = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.42, metalness: 0.12 });
-    const rightMat = new THREE.MeshStandardMaterial({ color: 0x303030, roughness: 0.48, metalness: 0.12 });
-    const arteryMat = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.35, metalness: 0.15 });
-    const veinMat = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.38, metalness: 0.15 });
+    const muscleMat = new THREE.MeshPhysicalMaterial({
+      color: 0x7b1b29,
+      roughness: 0.36,
+      metalness: 0.05,
+      clearcoat: 0.62,
+      clearcoatRoughness: 0.24,
+    });
+    const rightMat = new THREE.MeshPhysicalMaterial({
+      color: 0x5d1d2f,
+      roughness: 0.42,
+      metalness: 0.06,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.26,
+    });
+    const arteryMat = new THREE.MeshPhysicalMaterial({
+      color: 0xb92b3a,
+      roughness: 0.32,
+      metalness: 0.05,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.22,
+    });
+    const veinMat = new THREE.MeshPhysicalMaterial({
+      color: 0x2f5f94,
+      roughness: 0.38,
+      metalness: 0.06,
+      clearcoat: 0.48,
+      clearcoatRoughness: 0.26,
+    });
+    const fatMat = new THREE.MeshStandardMaterial({ color: 0xd1a75d, roughness: 0.68, metalness: 0.02 });
+    const coronaryMat = new THREE.MeshStandardMaterial({ color: 0xe03a4c, roughness: 0.3, metalness: 0.08 });
 
-    const leftVent = new THREE.Mesh(new THREE.SphereGeometry(0.95, 22, 22), muscleMat);
-    leftVent.scale.set(0.88, 1.32, 0.85);
-    leftVent.position.set(0.42, -0.3, 0);
-    leftVent.rotation.z = -0.22;
+    const leftVent = new THREE.Mesh(new THREE.SphereGeometry(0.92, 32, 28), muscleMat);
+    leftVent.scale.set(0.84, 1.32, 0.8);
+    leftVent.position.set(0.36, -0.28, -0.04);
+    leftVent.rotation.z = 0.22;
     tagInspectable(leftVent, 'left_ventricle', 'Left Ventricle', 'Systemic Chamber', 'Thick myocardium pumping oxygenated blood into the aorta.', clickables);
 
-    const rightVent = new THREE.Mesh(new THREE.SphereGeometry(0.82, 22, 22), rightMat);
-    rightVent.scale.set(0.85, 1.2, 0.82);
-    rightVent.position.set(-0.48, -0.22, 0.12);
-    rightVent.rotation.z = 0.24;
+    const rightVent = new THREE.Mesh(new THREE.SphereGeometry(0.8, 28, 24), rightMat);
+    rightVent.scale.set(0.84, 1.18, 0.76);
+    rightVent.position.set(-0.36, -0.18, 0.2);
+    rightVent.rotation.z = -0.18;
     tagInspectable(rightVent, 'right_ventricle', 'Right Ventricle', 'Pulmonary Chamber', 'Pumps deoxygenated blood to the lungs.', clickables);
 
-    const leftAtrium = new THREE.Mesh(new THREE.SphereGeometry(0.54, 18, 18), muscleMat);
-    leftAtrium.position.set(0.55, 0.78, -0.15);
-    const rightAtrium = new THREE.Mesh(new THREE.SphereGeometry(0.56, 18, 18), rightMat);
-    rightAtrium.position.set(-0.62, 0.72, 0.05);
+    const leftAtrium = new THREE.Mesh(new THREE.SphereGeometry(0.5, 22, 20), muscleMat);
+    leftAtrium.position.set(0.54, 0.68, -0.22);
+    tagInspectable(leftAtrium, 'left_atrium', 'Left Atrium', 'Pulmonary Return', 'Receives oxygenated blood from the four pulmonary veins.', clickables);
+
+    const rightAtrium = new THREE.Mesh(new THREE.SphereGeometry(0.54, 22, 20), rightMat);
+    rightAtrium.position.set(-0.62, 0.62, 0.06);
+    tagInspectable(rightAtrium, 'right_atrium', 'Right Atrium', 'Venous Receiver', 'Collects deoxygenated blood from superior & inferior vena cava.', clickables);
 
     const aortaCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.2, 0.7, 0),
-      new THREE.Vector3(0.1, 1.75, 0),
-      new THREE.Vector3(-0.35, 1.95, -0.25),
-      new THREE.Vector3(-0.4, 1.15, -0.65),
+      new THREE.Vector3(0.14, 0.62, 0.04),
+      new THREE.Vector3(0.16, 1.48, 0.04),
+      new THREE.Vector3(-0.08, 1.72, -0.16),
+      new THREE.Vector3(-0.3, 1.25, -0.52),
+      new THREE.Vector3(-0.28, -0.45, -0.58),
     ]);
-    const aorta = new THREE.Mesh(new THREE.TubeGeometry(aortaCurve, 24, 0.22, 12, false), arteryMat);
+    const aorta = new THREE.Mesh(new THREE.TubeGeometry(aortaCurve, 36, 0.22, 16, false), arteryMat);
     tagInspectable(aorta, 'aorta', 'Aortic Arch', 'Primary Systemic Artery', 'Distributes oxygen-rich arterial blood throughout the body.', clickables);
 
-    const venaCava = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 1.35, 14), veinMat);
-    venaCava.position.set(-0.82, 1.45, -0.05);
+    // 3 superior aortic branches
+    for (const [bx, bz, r] of [[0.08, -0.02, 0.08], [-0.06, -0.14, 0.065], [-0.2, -0.26, 0.06]] as const) {
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, 0.52, 12), arteryMat);
+      br.position.set(bx, 1.88, bz);
+      heartGroup.add(br);
+    }
+
+    const venaCava = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 1.4, 16), veinMat);
+    venaCava.position.set(-0.78, 1.32, -0.08);
     tagInspectable(venaCava, 'vena_cava', 'Superior Vena Cava', 'Venous Return', 'Brings deoxygenated blood from upper body into right atrium.', clickables);
 
-    const pulmArtery = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.18, 1.2, 14), veinMat);
-    pulmArtery.position.set(-0.1, 1.32, 0.45);
-    pulmArtery.rotation.z = 0.45;
+    const pulmCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.24, 0.42, 0.44),
+      new THREE.Vector3(-0.02, 1.04, 0.42),
+      new THREE.Vector3(0.12, 1.18, 0.14),
+    ]);
+    const pulmArtery = new THREE.Mesh(new THREE.TubeGeometry(pulmCurve, 22, 0.17, 14, false), veinMat);
+    tagInspectable(pulmArtery, 'pulmonary_trunk', 'Pulmonary Trunk', 'Pulmonary Artery', 'Carries deoxygenated blood from right ventricle to both lungs.', clickables);
 
-    heartGroup.add(leftVent, rightVent, leftAtrium, rightAtrium, aorta, venaCava, pulmArtery);
+    const ladCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.12, 0.56, 0.4),
+      new THREE.Vector3(0.06, 0.22, 0.72),
+      new THREE.Vector3(0.16, -0.22, 0.68),
+      new THREE.Vector3(0.32, -0.82, 0.36),
+    ]);
+    const lad = new THREE.Mesh(new THREE.TubeGeometry(ladCurve, 24, 0.036, 8, false), coronaryMat);
+    const ladFat = new THREE.Mesh(new THREE.TubeGeometry(ladCurve, 18, 0.072, 8, false), fatMat);
+
+    heartGroup.add(leftVent, rightVent, leftAtrium, rightAtrium, aorta, venaCava, pulmArtery, lad, ladFat);
 
     return {
       root,
       clickables,
-      recommendedCamera: { pos: [0, 2.5, 6.4], target: [0, 2.1, 0] },
+      recommendedCamera: { pos: [0.35, 2.55, 6.2], target: [0, 2.05, 0] },
       update: (simTime, _dt, params) => {
         const bpm = params.heartRateBpm ?? 72;
         const exploded = (params.explodedView ?? 0) >= 0.5 ? 1 : 0;
         const beatPhase = (simTime * (bpm / 60)) % 1;
-        const systole = beatPhase < 0.22 ? Math.sin((beatPhase / 0.22) * Math.PI) : 0;
-        const pulse = 1 + systole * 0.09;
-        heartGroup.scale.setScalar(pulse);
-        heartGroup.rotation.y = Math.sin(simTime * 0.35) * 0.45;
+        const atrial = beatPhase >= 0.06 && beatPhase < 0.26 ? Math.sin(((beatPhase - 0.06) / 0.2) * Math.PI) : 0;
+        const vent = beatPhase >= 0.24 && beatPhase < 0.52 ? Math.sin(((beatPhase - 0.24) / 0.28) * Math.PI) : 0;
+        heartGroup.scale.set(1 - vent * 0.06, 1 - vent * 0.035, 1 - vent * 0.06);
+        heartGroup.rotation.y = Math.sin(simTime * 0.35) * 0.38 + vent * 0.06;
 
-        leftVent.position.x = 0.42 + exploded * 0.55;
-        rightVent.position.x = -0.48 - exploded * 0.55;
-        aorta.position.y = exploded * 0.5;
-        venaCava.position.x = -0.82 - exploded * 0.5;
+        leftAtrium.scale.setScalar(1 - atrial * 0.1);
+        rightAtrium.scale.setScalar(1 - atrial * 0.1);
+        leftVent.position.x = 0.36 + exploded * 0.52;
+        rightVent.position.x = -0.36 - exploded * 0.52;
+        aorta.position.y = exploded * 0.48;
+        venaCava.position.x = -0.78 - exploded * 0.48;
       },
       dispose: cleanup,
     };

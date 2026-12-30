@@ -7,7 +7,12 @@ import {
   classifyAssetToCategory,
   isAllowedCc0ProxyUrl,
 } from './src/lib/cc0License.ts';
-import type { AmbientCgAssetType, Cc0AssetRecord, Cc0LibraryCategory } from './src/types/cc0Assets.ts';
+import type {
+  AmbientCgAssetType,
+  Cc0AssetRecord,
+  Cc0LibraryCategory,
+  PolyHavenAssetType,
+} from './src/types/cc0Assets.ts';
 
 const CC0_USER_AGENT =
   'SCARVEX-EDU-AI/1.0 (+https://scarvexeduai.ai.studio/; CC0 educational 3D library)';
@@ -17,7 +22,10 @@ const MAX_JSON_BYTES = 8 * 1024 * 1024; // 8 MB cap for catalog/glTF JSON
 const UPSTREAM_TIMEOUT_MS = 18_000;
 
 const VALID_ASSET_ID = /^[a-zA-Z0-9_-]{1,80}$/;
+const VALID_CATEGORY_SLUG = /^[a-z0-9 _-]{1,40}$/;
 const VALID_RES = new Set(['1k', '2k', '4k']);
+const VALID_PH_TYPES = new Set<PolyHavenAssetType>(['models', 'textures', 'hdris']);
+const VALID_PH_DOWNLOAD_KINDS = new Set(['blend', 'hdr', 'exr', 'diffuse']);
 const VALID_AMBIENTCG_TYPES = new Set<AmbientCgAssetType>([
   'Material',
   'HDRI',
@@ -122,15 +130,23 @@ interface PolyHavenRawAsset {
   thumbnail_url?: string;
 }
 
-async function loadPolyHavenModelsCatalog(): Promise<Cc0AssetRecord[]> {
-  const cacheKey = 'ph:models:v1';
+async function loadPolyHavenCatalog(
+  assetType: PolyHavenAssetType,
+  phCategory?: string,
+): Promise<Cc0AssetRecord[]> {
+  const safeCat =
+    phCategory && phCategory !== 'all' && VALID_CATEGORY_SLUG.test(phCategory.toLowerCase())
+      ? phCategory.toLowerCase()
+      : '';
+  const cacheKey = `ph:${assetType}:${safeCat || 'all'}:v2`;
   const cached = getCached<Cc0AssetRecord[]>(cacheKey);
   if (cached) return cached;
 
-  const raw = (await fetchUpstreamJson('https://api.polyhaven.com/assets?t=models')) as Record<
-    string,
-    PolyHavenRawAsset
-  >;
+  const qs = new URLSearchParams({ type: assetType });
+  if (safeCat) qs.set('category', safeCat);
+  const raw = (await fetchUpstreamJson(
+    `https://api.polyhaven.com/assets?${qs.toString()}`,
+  )) as Record<string, PolyHavenRawAsset>;
   const items: Cc0AssetRecord[] = [];
 
   for (const [id, entry] of Object.entries(raw || {})) {
@@ -164,36 +180,108 @@ async function loadPolyHavenModelsCatalog(): Promise<Cc0AssetRecord[]> {
           ] as [number, number, number])
         : undefined;
 
+    const kindLabel =
+      assetType === 'textures'
+        ? 'PBR texture'
+        : assetType === 'hdris'
+          ? 'HDRI environment'
+          : '3D model';
+    const assetKind: Cc0AssetRecord['assetKind'] =
+      assetType === 'textures' ? 'material' : assetType === 'hdris' ? 'hdri' : 'model';
+    const format: Cc0AssetRecord['format'] =
+      assetType === 'hdris' ? 'hdr' : assetType === 'textures' ? 'blend' : 'gltf';
+
+    const resolutions: Cc0AssetRecord['resolutions'] =
+      assetType === 'hdris'
+        ? [
+            {
+              label: '1K HDR',
+              format: 'hdr',
+              downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=hdr&res=1k`,
+            },
+            {
+              label: '2K HDR',
+              format: 'hdr',
+              downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=hdr&res=2k`,
+            },
+            {
+              label: '2K EXR',
+              format: 'exr',
+              downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=exr&res=2k`,
+            },
+          ]
+        : assetType === 'textures'
+          ? [
+              {
+                label: '1K .blend',
+                format: 'blend',
+                downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=blend&res=1k`,
+              },
+              {
+                label: '2K .blend',
+                format: 'blend',
+                downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=blend&res=2k`,
+              },
+              {
+                label: '1K Diffuse Map',
+                format: 'gltf',
+                downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=diffuse&res=1k`,
+              },
+              {
+                label: '1K glTF',
+                format: 'gltf',
+                previewUrl: `/api/lab/cc0/polyhaven/gltf/${encodeURIComponent(id)}?res=1k`,
+              },
+            ]
+          : [
+              {
+                label: '1K (Mobile / Fast)',
+                format: 'gltf',
+                previewUrl: `/api/lab/cc0/polyhaven/gltf/${encodeURIComponent(id)}?res=1k`,
+              },
+              {
+                label: '2K (Desktop / High)',
+                format: 'gltf',
+                previewUrl: `/api/lab/cc0/polyhaven/gltf/${encodeURIComponent(id)}?res=2k`,
+              },
+              {
+                label: '1K .blend',
+                format: 'blend',
+                downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=blend&res=1k`,
+              },
+            ];
+
+    const defaultDownloadUrl =
+      assetType === 'hdris'
+        ? `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=hdr&res=1k`
+        : assetType === 'textures'
+          ? `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=blend&res=1k`
+          : `https://polyhaven.com/a/${encodeURIComponent(id)}`;
+
     items.push({
       id: `ph_${id}`,
       externalId: id,
       name,
-      description: String(entry.description || `CC0 1.0 3D model from Poly Haven (${name}).`).slice(0, 400),
+      description: String(
+        entry.description || `CC0 1.0 ${kindLabel} from Poly Haven (${name}).`,
+      ).slice(0, 400),
       source: 'polyhaven',
       category: classifyAssetToCategory(name, tags, rawCats, 'polyhaven'),
-      tags,
+      tags: Array.from(new Set([...rawCats.slice(0, 4), ...tags])).slice(0, 20),
       thumbnailUrl: thumb,
-      format: 'gltf',
-      assetKind: 'model',
+      format,
+      assetKind,
       polycount: typeof entry.polycount === 'number' ? Math.round(entry.polycount) : undefined,
       dimensionsMm: dims,
       maxResolution: maxRes,
       downloadCount:
         typeof entry.download_count === 'number' ? Math.round(entry.download_count) : undefined,
-      previewModelUrl: `/api/lab/cc0/polyhaven/gltf/${encodeURIComponent(id)}?res=1k`,
-      downloadUrl: `https://polyhaven.com/a/${encodeURIComponent(id)}`,
-      resolutions: [
-        {
-          label: '1K (Mobile / Fast)',
-          format: 'gltf',
-          previewUrl: `/api/lab/cc0/polyhaven/gltf/${encodeURIComponent(id)}?res=1k`,
-        },
-        {
-          label: '2K (Desktop / High)',
-          format: 'gltf',
-          previewUrl: `/api/lab/cc0/polyhaven/gltf/${encodeURIComponent(id)}?res=2k`,
-        },
-      ],
+      previewModelUrl:
+        assetType === 'hdris'
+          ? undefined
+          : `/api/lab/cc0/polyhaven/gltf/${encodeURIComponent(id)}?res=1k`,
+      downloadUrl: defaultDownloadUrl,
+      resolutions,
       downloadPermitted: true,
       sourceCredit: 'Powered by Poly Haven',
       license: buildPolyHavenLicense(id, authors),
@@ -205,22 +293,31 @@ async function loadPolyHavenModelsCatalog(): Promise<Cc0AssetRecord[]> {
   return items;
 }
 
+async function loadPolyHavenModelsCatalog(): Promise<Cc0AssetRecord[]> {
+  return loadPolyHavenCatalog('models');
+}
+
 interface PolyHavenFileInclude {
   url?: string;
   size?: number;
 }
 
+interface PolyHavenFileEntry {
+  url?: string;
+  size?: number;
+  include?: Record<string, PolyHavenFileInclude>;
+}
+
 interface PolyHavenFilesResponse {
-  gltf?: Record<
-    string,
-    {
-      gltf?: {
-        url?: string;
-        size?: number;
-        include?: Record<string, PolyHavenFileInclude>;
-      };
-    }
-  >;
+  gltf?: Record<string, { gltf?: PolyHavenFileEntry }>;
+  blend?: Record<string, { blend?: PolyHavenFileEntry }>;
+  hdri?: Record<string, { hdr?: PolyHavenFileEntry; exr?: PolyHavenFileEntry }>;
+  Diffuse?: Record<string, { jpg?: PolyHavenFileEntry; png?: PolyHavenFileEntry }>;
+  Rough?: Record<string, { jpg?: PolyHavenFileEntry; png?: PolyHavenFileEntry; exr?: PolyHavenFileEntry }>;
+  nor_gl?: Record<string, { jpg?: PolyHavenFileEntry; png?: PolyHavenFileEntry; exr?: PolyHavenFileEntry }>;
+  AO?: Record<string, { jpg?: PolyHavenFileEntry; png?: PolyHavenFileEntry }>;
+  Displacement?: Record<string, { jpg?: PolyHavenFileEntry; png?: PolyHavenFileEntry; exr?: PolyHavenFileEntry }>;
+  [key: string]: unknown;
 }
 
 async function fetchPolyHavenFiles(id: string): Promise<PolyHavenFilesResponse> {
@@ -418,7 +515,56 @@ export function registerCc0AssetRoutes(app: Express): void {
     }
   });
 
-  // 2. Poly Haven asset file list (1K / 2K / 4K glTF metadata)
+  // 1B. Poly Haven Unified CC0 Catalog (models, textures with category filter, and HDRIs)
+  app.get('/api/lab/cc0/polyhaven/assets', async (req: Request, res: Response) => {
+    if (!checkCc0RateLimit(req, res, 45)) return;
+    try {
+      const rawType = String(req.query.type || 'models').trim().toLowerCase() as PolyHavenAssetType;
+      const assetType: PolyHavenAssetType = VALID_PH_TYPES.has(rawType) ? rawType : 'models';
+      const phCategory = String(req.query.phCategory || req.query.category || '').trim().toLowerCase();
+      const q = String(req.query.q || '').trim().toLowerCase().slice(0, 100);
+      const libCategory = String(req.query.libCategory || '').trim() as Cc0LibraryCategory | '';
+      const limit = Math.min(80, Math.max(1, Number(req.query.limit) || 24));
+      const offset = Math.max(0, Number(req.query.offset) || 0);
+
+      // Treat Poly Haven texture categories (wood, metal, etc.) distinctly from SCARVEX 12 categories
+      const knownPhCat =
+        assetType === 'textures' && phCategory && phCategory !== 'all' && VALID_CATEGORY_SLUG.test(phCategory)
+          ? phCategory
+          : undefined;
+      const all = await loadPolyHavenCatalog(assetType, knownPhCat);
+      const filtered = all.filter((item) => {
+        if (libCategory && libCategory !== ('all' as string) && item.category !== libCategory) return false;
+        if (!q) return true;
+        return (
+          item.name.toLowerCase().includes(q) ||
+          item.description.toLowerCase().includes(q) ||
+          item.tags.some((t) => t.toLowerCase().includes(q)) ||
+          item.category.toLowerCase().includes(q)
+        );
+      });
+
+      const page = filtered.slice(offset, offset + limit);
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json({
+        source: 'polyhaven',
+        type: assetType,
+        phCategory: knownPhCat || 'all',
+        credit: 'Powered by Poly Haven',
+        supportUrl: 'https://polyhaven.com/support-us',
+        license: 'CC0-1.0',
+        total: filtered.length,
+        catalogTotal: all.length,
+        items: page,
+      });
+    } catch (err) {
+      res.status(502).json({
+        error: sanitizeErrorForClient(err, 'Poly Haven CC0 catalog is temporarily unavailable.'),
+      });
+    }
+  });
+
+  // 2. Poly Haven asset file list (1K / 2K / 4K glTF, blend, HDR/EXR & PBR map metadata)
   app.get('/api/lab/cc0/polyhaven/files/:id', async (req: Request, res: Response) => {
     if (!checkCc0RateLimit(req, res, 60)) return;
     const id = String(req.params.id || '').trim();
@@ -442,10 +588,137 @@ export function registerCc0AssetRoutes(app: Express): void {
             previewUrl: `/api/lab/cc0/polyhaven/gltf/${encodeURIComponent(id)}?res=${encodeURIComponent(resKey)}`,
           };
         });
-      res.json({ id, resolutions });
+
+      const blendFiles = Object.entries(files.blend || {})
+        .filter(([resKey, entry]) => VALID_RES.has(resKey) && entry?.blend?.url && isAllowedCc0ProxyUrl(entry.blend.url))
+        .map(([resKey, entry]) => ({
+          res: resKey,
+          sizeBytes: Number(entry.blend?.size) || 0,
+          downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=blend&res=${encodeURIComponent(resKey)}`,
+          includeCount: Object.keys(entry.blend?.include || {}).length,
+        }));
+
+      const hdriFiles = Object.entries(files.hdri || {})
+        .filter(([resKey]) => VALID_RES.has(resKey))
+        .flatMap(([resKey, entry]) => {
+          const out: Array<{ res: string; format: 'hdr' | 'exr'; sizeBytes: number; downloadUrl: string }> = [];
+          if (entry?.hdr?.url && isAllowedCc0ProxyUrl(entry.hdr.url)) {
+            out.push({
+              res: resKey,
+              format: 'hdr',
+              sizeBytes: Number(entry.hdr.size) || 0,
+              downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=hdr&res=${encodeURIComponent(resKey)}`,
+            });
+          }
+          if (entry?.exr?.url && isAllowedCc0ProxyUrl(entry.exr.url)) {
+            out.push({
+              res: resKey,
+              format: 'exr',
+              sizeBytes: Number(entry.exr.size) || 0,
+              downloadUrl: `/api/lab/cc0/polyhaven/download/${encodeURIComponent(id)}?kind=exr&res=${encodeURIComponent(resKey)}`,
+            });
+          }
+          return out;
+        });
+
+      res.json({ id, supportUrl: 'https://polyhaven.com/support-us', resolutions, blendFiles, hdriFiles });
     } catch (err) {
       res.status(502).json({
         error: sanitizeErrorForClient(err, 'Unable to load Poly Haven file metadata.'),
+      });
+    }
+  });
+
+  // 2B. Poly Haven Direct Proxied Asset Download (.blend / .hdr / .exr / Diffuse map)
+  app.get('/api/lab/cc0/polyhaven/download/:id', async (req: Request, res: Response) => {
+    if (!checkCc0RateLimit(req, res, 45)) return;
+    const id = String(req.params.id || '').trim();
+    if (!VALID_ASSET_ID.test(id)) {
+      res.status(400).json({ error: 'Invalid Poly Haven asset ID.' });
+      return;
+    }
+    const kind = String(req.query.kind || 'blend').trim().toLowerCase();
+    if (!VALID_PH_DOWNLOAD_KINDS.has(kind)) {
+      res.status(400).json({ error: 'Unsupported Poly Haven download kind.' });
+      return;
+    }
+    const requestedRes = String(req.query.res || '1k').trim().toLowerCase();
+    const resKey = VALID_RES.has(requestedRes) ? requestedRes : '1k';
+
+    try {
+      const files = await fetchPolyHavenFiles(id);
+      let targetUrl: string | undefined;
+      if (kind === 'blend') {
+        targetUrl =
+          files.blend?.[resKey]?.blend?.url ||
+          files.blend?.['1k']?.blend?.url ||
+          files.blend?.['2k']?.blend?.url;
+      } else if (kind === 'hdr') {
+        targetUrl =
+          files.hdri?.[resKey]?.hdr?.url ||
+          files.hdri?.['1k']?.hdr?.url ||
+          files.hdri?.['2k']?.hdr?.url;
+      } else if (kind === 'exr') {
+        targetUrl =
+          files.hdri?.[resKey]?.exr?.url ||
+          files.hdri?.['1k']?.exr?.url ||
+          files.hdri?.['2k']?.exr?.url;
+      } else if (kind === 'diffuse') {
+        targetUrl =
+          files.Diffuse?.[resKey]?.jpg?.url ||
+          files.Diffuse?.[resKey]?.png?.url ||
+          files.Diffuse?.['1k']?.jpg?.url ||
+          files.Diffuse?.['1k']?.png?.url;
+      }
+
+      if (!targetUrl || !isAllowedCc0ProxyUrl(targetUrl)) {
+        res.status(404).json({ error: `Requested ${kind} (${resKey}) file is not available for ${id}.` });
+        return;
+      }
+
+      const safe = await assertSafePublicUrl(targetUrl, { httpsOnly: true, resolveDns: true });
+      if (!safe.ok) {
+        res.status(403).json({ error: 'Blocked upstream asset URL.' });
+        return;
+      }
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+      try {
+        const upstream = await fetch(safe.url.toString(), {
+          method: 'GET',
+          headers: { 'User-Agent': CC0_USER_AGENT },
+          redirect: 'follow',
+          signal: controller.signal,
+        });
+        if (!upstream.ok) {
+          res.status(upstream.status).json({ error: 'Upstream Poly Haven file unavailable.' });
+          return;
+        }
+        const contentLength = Number(upstream.headers.get('content-length') || 0);
+        if (contentLength > MAX_PROXY_BYTES) {
+          res.status(413).json({ error: 'Requested file exceeds the 25 MB download cap.' });
+          return;
+        }
+        const buf = Buffer.from(await upstream.arrayBuffer());
+        if (buf.byteLength > MAX_PROXY_BYTES) {
+          res.status(413).json({ error: 'Requested file exceeds the 25 MB download cap.' });
+          return;
+        }
+        const rawExt = safe.url.pathname.split('.').pop()?.toLowerCase() || kind;
+        const cleanExt = /^[a-z0-9]{2,6}$/.test(rawExt) ? rawExt : kind;
+        const cleanFile = `${id}_${resKey}.${cleanExt}`;
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('Content-Disposition', `attachment; filename="${cleanFile}"`);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'public, max-age=86400');
+        res.send(buf);
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch (err) {
+      res.status(502).json({
+        error: sanitizeErrorForClient(err, 'Unable to download Poly Haven asset.'),
       });
     }
   });

@@ -139,7 +139,7 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
     const lightingRef = useRef<LabLightingMode>('day');
     const toolModeRef = useRef<ToolMode>('inspect');
     const cameraModeRef = useRef<CameraMode>('orbit');
-    const showLabelsRef = useRef(false);
+    const showLabelsRef = useRef(true);
     const walkKeysRef = useRef({ w: false, s: false, a: false, d: false });
 
     const camAnimRef = useRef<{
@@ -168,7 +168,7 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
     const [toolMode, setToolMode] = useState<ToolMode>('inspect');
     const [cameraMode, setCameraMode] = useState<CameraMode>('orbit');
     const [qualityMode, setQualityMode] = useState<QualityMode>('auto');
-    const [showLabels, setShowLabels] = useState(false);
+    const [showLabels, setShowLabels] = useState(true);
     const [soundOn, setSoundOn] = useState(false);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
@@ -678,25 +678,49 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
         controls.update();
         renderer.render(scene, camera);
 
-        // Throttled 3D-to-2D projection for floating equipment labels
-        if (showLabelsRef.current && facility.labels.length > 0 && now - lastLabelMs > 120) {
+        // Throttled 3D-to-2D projection for floating 3D model part labels + facility anchors
+        if (showLabelsRef.current && now - lastLabelMs > 100) {
           lastLabelMs = now;
           const cw = container.clientWidth;
           const ch = container.clientHeight;
-          const nextLabels: ProjectedLabel[] = facility.labels.map((item) => {
-            item.anchor.getWorldPosition(_projVec);
-            _projVec.y += 1.4;
+          const nextLabels: ProjectedLabel[] = [];
+          const seenIds = new Set<string>();
+
+          for (const meshObj of built.clickables) {
+            if (nextLabels.length >= 10) break;
+            const info = meshObj.userData?.inspect as SceneInspectionInfo | undefined;
+            if (!info || !info.name || seenIds.has(info.id)) continue;
+            seenIds.add(info.id);
+            meshObj.getWorldPosition(_projVec);
+            _projVec.y += 0.35;
             _projVec.project(camera);
             const inView = _projVec.z >= -1 && _projVec.z <= 1;
-            return {
-              id: item.id,
-              label: item.label,
-              role: item.role,
+            nextLabels.push({
+              id: `part_${info.id}`,
+              label: info.name,
+              role: info.role || 'Part',
               x: (_projVec.x * 0.5 + 0.5) * cw,
               y: (-_projVec.y * 0.5 + 0.5) * ch,
               visible: inView,
-            };
-          });
+            });
+          }
+
+          if (nextLabels.length === 0 && facility.labels.length > 0) {
+            for (const item of facility.labels) {
+              item.anchor.getWorldPosition(_projVec);
+              _projVec.y += 1.4;
+              _projVec.project(camera);
+              const inView = _projVec.z >= -1 && _projVec.z <= 1;
+              nextLabels.push({
+                id: item.id,
+                label: item.label,
+                role: item.role,
+                x: (_projVec.x * 0.5 + 0.5) * cw,
+                y: (-_projVec.y * 0.5 + 0.5) * ch,
+                visible: inView,
+              });
+            }
+          }
           setProjectedLabels(nextLabels);
         }
 
@@ -820,7 +844,7 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
               }`}
             />
 
-            {/* Floating Equipment Labels (projected cleanly, click-through) */}
+            {/* Floating 3D Model Part Labels (projected cleanly, click-through) */}
             {showLabels &&
               projectedLabels.map(
                 (lbl) =>
@@ -828,9 +852,9 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
                     <div
                       key={lbl.id}
                       style={{ left: `${lbl.x}px`, top: `${lbl.y}px` }}
-                      className="pointer-events-none absolute -translate-x-1/2 -translate-y-full z-10 px-2 py-0.5 rounded bg-[#101010]/90 border border-[#087BFF]/60 text-[10px] font-mono text-[#FFFFFF] whitespace-nowrap"
+                      className="pointer-events-none absolute -translate-x-1/2 -translate-y-full z-10 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0a0a0f]/90 border border-white/15 text-[10px] font-medium text-[#FFFFFF] whitespace-nowrap shadow-lg"
                     >
-                      <span className="text-[#60A5FA] mr-1">{lbl.role}:</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8] shrink-0" />
                       {lbl.label}
                     </div>
                   ),

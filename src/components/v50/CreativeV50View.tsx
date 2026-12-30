@@ -30,7 +30,7 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
-import { Trellis3DWorkspace } from '../trellis/Trellis3DWorkspace';
+import { ScultaCadView } from '../lab3d/ScultaCadView';
 
 type CreativeTab =
   | 'course'
@@ -56,7 +56,7 @@ const CREATIVE_TABS: Array<{ id: CreativeTab; label: string; badge: string; icon
   { id: 'flashcards', label: 'Flashcard Designer', badge: '#38', icon: Layers },
   { id: 'illustration', label: 'Textbook Figure', badge: '#39', icon: ImageIcon },
   { id: 'game_builder', label: 'Learning Game', badge: '#40', icon: Gamepad2 },
-  { id: 'trellis_3d', label: 'TRELLIS 3D Engine', badge: '3D', icon: Box },
+  { id: 'trellis_3d', label: 'Sculta CAD + Poly Haven', badge: '3D', icon: Box },
 ];
 
 interface Slide3DItem {
@@ -1347,7 +1347,7 @@ export function CreativeV50View() {
       )}
 
       {tab === 'trellis_3d' && (
-        <Trellis3DWorkspace contextModule="scarvex_build" heading="Microsoft TRELLIS 3D Engine — SCARVEX Build" />
+        <ScultaCadView heading="Sculta CAD & Poly Haven Studio — SCARVEX Build" />
       )}
     </div>
   );

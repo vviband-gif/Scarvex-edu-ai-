@@ -35,7 +35,7 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
-import { Trellis3DWorkspace } from '../trellis/Trellis3DWorkspace';
+import { ScultaCadView } from './ScultaCadView';
 
 
 function createPartGeometry(shape: Procedural3DPart['shape']): THREE.BufferGeometry {
@@ -60,21 +60,17 @@ function createPartGeometry(shape: Procedural3DPart['shape']): THREE.BufferGeome
   }
 }
 
-function clampMonochromeShade(raw: string): number {
-  const clean = (raw || '#D4D4D8').trim();
+function parseSafePartColor(raw: string): number {
+  const clean = (raw || '#94A3B8').trim();
   const match = clean.match(/^#([0-9a-fA-F]{6})$/);
-  if (!match) return 0xd4d4d8;
-  const r = parseInt(match[1].slice(0, 2), 16);
-  const g = parseInt(match[1].slice(2, 4), 16);
-  const b = parseInt(match[1].slice(4, 6), 16);
-  const luma = Math.max(36, Math.min(244, Math.round(0.299 * r + 0.587 * g + 0.114 * b)));
-  return (luma << 16) | (luma << 8) | luma;
+  if (!match) return 0x94a3b8;
+  return parseInt(match[1], 16);
 }
 
 export function Lab3DAiModelStudio() {
   const { activeUid, pdfs, saveEcosystemRecord, awardXp } = useStudy();
 
-  const [studioEngine, setStudioEngine] = useState<'procedural' | 'trellis'>('trellis');
+  const [studioEngine, setStudioEngine] = useState<'procedural' | 'sculta'>('sculta');
   const [genMode, setGenMode] = useState<'text' | 'topic' | 'pdf' | 'image'>('text');
   const [prompt, setPrompt] = useState('');
   const [selectedPdfId, setSelectedPdfId] = useState('');
@@ -196,16 +192,19 @@ export function Lab3DAiModelStudio() {
     controls.maxDistance = 18;
     controlsRef.current = controls;
 
-    // Neutral studio lighting
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x222222, 0.7));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-    keyLight.position.set(5, 7, 5);
+    // Three-point studio lighting with cool fill & warm key
+    scene.add(new THREE.HemisphereLight(0xeaf2ff, 0x1e293b, 0.95));
+    const keyLight = new THREE.DirectionalLight(0xfff5e4, 2.75);
+    keyLight.position.set(5.5, 7.5, 5.2);
     scene.add(keyLight);
-    const rimLight = new THREE.DirectionalLight(0xd4d4d8, 1.1);
-    rimLight.position.set(-5, 3, -4);
+    const fillLight = new THREE.DirectionalLight(0xaad0ff, 0.95);
+    fillLight.position.set(-6, 3.5, 4);
+    scene.add(fillLight);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.45);
+    rimLight.position.set(-5, 4, -5.5);
     scene.add(rimLight);
 
-    const grid = new THREE.GridHelper(10, 20, 0x3f3f46, 0x1c1c1e);
+    const grid = new THREE.GridHelper(10, 20, 0x475569, 0x1e293b);
     grid.position.y = -2.0;
     scene.add(grid);
 
@@ -225,11 +224,12 @@ export function Lab3DAiModelStudio() {
 
     for (const part of blueprint.parts) {
       const geo = createPartGeometry(part.shape);
-      const colorHex = clampMonochromeShade(part.shade);
+      const colorHex = parseSafePartColor(part.shade);
       const mat = new THREE.MeshStandardMaterial({
         color: colorHex,
-        metalness: typeof part.metalness === 'number' ? Math.max(0, Math.min(0.95, part.metalness)) : 0.25,
-        roughness: typeof part.roughness === 'number' ? Math.max(0.08, Math.min(0.95, part.roughness)) : 0.45,
+        metalness: typeof part.metalness === 'number' ? Math.max(0, Math.min(0.95, part.metalness)) : 0.35,
+        roughness: typeof part.roughness === 'number' ? Math.max(0.08, Math.min(0.95, part.roughness)) : 0.38,
+        envMapIntensity: 1.45,
         transparent: typeof part.opacity === 'number' && part.opacity < 0.99,
         opacity: typeof part.opacity === 'number' ? Math.max(0.15, Math.min(1, part.opacity)) : 1,
       });
@@ -540,14 +540,14 @@ export function Lab3DAiModelStudio() {
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#292929] bg-[#111111] p-2">
         <button
           type="button"
-          onClick={() => setStudioEngine('trellis')}
+          onClick={() => setStudioEngine('sculta')}
           className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
-            studioEngine === 'trellis'
+            studioEngine === 'sculta'
               ? 'bg-[#FFFFFF] text-[#000000]'
               : 'text-[#A1A1AA] hover:bg-[#181818] hover:text-[#FFFFFF]'
           }`}
         >
-          Microsoft TRELLIS (GPU Engine)
+          Sculta CAD + Poly Haven (Active)
         </button>
         <button
           type="button"
@@ -561,8 +561,8 @@ export function Lab3DAiModelStudio() {
           Procedural Studio (Interactive)
         </button>
       </div>
-      {studioEngine === 'trellis' ? (
-        <Trellis3DWorkspace contextModule="edu_ai" />
+      {studioEngine === 'sculta' ? (
+        <ScultaCadView heading="Sculta CAD & Poly Haven Studio — Edu AI" />
       ) : (
       <>
       {/* Generation Controls Card */}

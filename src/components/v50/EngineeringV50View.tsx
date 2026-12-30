@@ -40,7 +40,7 @@ import {
   type V50EngPortfolioItem,
   type V50StoreState,
 } from '../../lib/v50Store';
-import { Trellis3DWorkspace } from '../trellis/Trellis3DWorkspace';
+import { ScultaCadView } from '../lab3d/ScultaCadView';
 
 type EngTab =
   | 'robot_arch'
@@ -66,7 +66,7 @@ const ENG_TABS: Array<{ id: EngTab; label: string; badge: string; icon: React.Co
   { id: 'playground', label: 'Robotics Playground', badge: '#28', icon: Code2 },
   { id: 'troubleshoot', label: 'Hardware Troubleshooter', badge: '#29', icon: Wrench },
   { id: 'portfolio', label: 'Engineering Portfolio', badge: '#30', icon: FolderKanban },
-  { id: 'trellis_3d', label: 'TRELLIS 3D Engine', badge: '3D', icon: Box },
+  { id: 'trellis_3d', label: 'Sculta CAD + Poly Haven', badge: '3D', icon: Box },
 ];
 
 interface ComponentCatalogItem {
@@ -1253,7 +1253,7 @@ export function EngineeringV50View() {
       )}
 
       {tab === 'trellis_3d' && (
-        <Trellis3DWorkspace contextModule="scarvex_labs" heading="Microsoft TRELLIS 3D Engine — SCARVEX LABS" />
+        <ScultaCadView heading="Sculta CAD & Poly Haven Studio — SCARVEX LABS" />
       )}
     </div>
   );

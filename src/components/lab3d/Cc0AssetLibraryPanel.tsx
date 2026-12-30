@@ -36,6 +36,7 @@ import type {
   AmbientCgAssetType,
   Cc0AssetRecord,
   Cc0LibraryCategory,
+  PolyHavenAssetType,
   RenderQualityMode,
 } from '../../types/cc0Assets';
 
@@ -168,6 +169,28 @@ function LicenseInspectorCard({
           Credit: {asset.license.attributionText}
         </p>
       )}
+
+      {asset.resolutions && asset.resolutions.some((r) => Boolean(r.downloadUrl)) && (
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <span className="text-[10px] font-mono uppercase text-[#71717A] mr-1">
+            Direct Downloads:
+          </span>
+          {asset.resolutions
+            .filter((r) => Boolean(r.downloadUrl))
+            .map((r) => (
+              <a
+                key={`${r.label}_${r.format}`}
+                href={r.downloadUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 rounded-md border border-[#3F3F46] bg-[#18181B] text-[10px] font-mono text-[#FFFFFF] hover:border-[#FFFFFF] inline-flex items-center gap-1"
+              >
+                <Download className="w-3 h-3" />
+                {r.label}
+              </a>
+            ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -181,6 +204,8 @@ export function Cc0AssetLibraryPanel({ onOpenAiStudio }: Cc0AssetLibraryPanelPro
   const [searchInput, setSearchInput] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [ambientType, setAmbientType] = useState<AmbientCgAssetType>('Material');
+  const [polyHavenType, setPolyHavenType] = useState<PolyHavenAssetType>('models');
+  const [polyHavenCategory, setPolyHavenCategory] = useState<string>('all');
   const [quality, setQuality] = useState<RenderQualityMode>(readInitialQuality);
 
   const [items, setItems] = useState<Cc0AssetRecord[]>([]);
@@ -231,10 +256,18 @@ export function Cc0AssetLibraryPanel({ onOpenAiStudio }: Cc0AssetLibraryPanelPro
       try {
         let url = '';
         if (sourceTab === 'polyhaven') {
-          const params = new URLSearchParams({ limit: '24', offset: '0' });
+          const params = new URLSearchParams({
+            type: polyHavenType,
+            limit: '24',
+            offset: '0',
+          });
           if (debouncedQuery) params.set('q', debouncedQuery);
-          if (category !== 'all') params.set('category', category);
-          url = `/api/lab/cc0/polyhaven/models?${params.toString()}`;
+          if (polyHavenType === 'textures' && polyHavenCategory !== 'all') {
+            params.set('category', polyHavenCategory);
+          } else if (category !== 'all') {
+            params.set('libCategory', category);
+          }
+          url = `/api/lab/cc0/polyhaven/assets?${params.toString()}`;
         } else {
           const params = new URLSearchParams({
             type: ambientType,
@@ -246,8 +279,14 @@ export function Cc0AssetLibraryPanel({ onOpenAiStudio }: Cc0AssetLibraryPanelPro
           url = `/api/lab/cc0/ambientcg?${params.toString()}`;
         }
 
-        const resp = await fetch(url, { signal: controller.signal });
-        const data = await resp.json();
+        const { resilientFetch } = await import('../../lib/resilientFetch');
+        const resp = await resilientFetch(url, {
+          signal: controller.signal,
+          retries: 2,
+          timeoutMs: 18_000,
+          friendlyFallback: 'Unable to reach official CC0 asset catalog right now. Please tap Retry.',
+        });
+        const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
           throw new Error(data?.error || `HTTP ${resp.status}`);
         }
@@ -266,7 +305,7 @@ export function Cc0AssetLibraryPanel({ onOpenAiStudio }: Cc0AssetLibraryPanelPro
 
     void load();
     return () => controller.abort();
-  }, [sourceTab, debouncedQuery, category, ambientType]);
+  }, [sourceTab, debouncedQuery, category, ambientType, polyHavenType, polyHavenCategory]);
 
   const savedIdSet = useMemo(() => new Set(savedItems.map((i) => i.id)), [savedItems]);
 
@@ -420,21 +459,65 @@ export function Cc0AssetLibraryPanel({ onOpenAiStudio }: Cc0AssetLibraryPanelPro
           ))}
         </div>
 
-        {/* Required Poly Haven Credit Notice */}
+        {/* Required Poly Haven Credit Notice + Type & Category Switcher */}
         {sourceTab === 'polyhaven' && (
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#D4D4D8] bg-[#18181B] border border-[#27272A] rounded-lg px-3 py-1.5">
-            <span>
-              <strong className="text-[#FFFFFF]">Powered by Poly Haven</strong> — Official keyless API, all assets dedicated under CC0 1.0 Universal.
-            </span>
-            <a
-              href="https://polyhaven.com/models"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2 text-[#FFFFFF] inline-flex items-center gap-1"
-            >
-              polyhaven.com
-              <ExternalLink className="w-3 h-3" />
-            </a>
+          <div className="space-y-2 text-[11px] text-[#D4D4D8] bg-[#18181B] border border-[#27272A] rounded-lg px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                <strong className="text-[#FFFFFF]">Powered by Poly Haven</strong> — Official keyless API (CC0 1.0).
+              </span>
+              <div className="flex items-center gap-1 flex-wrap">
+                {(
+                  [
+                    { id: 'models' as const, label: 'Models' },
+                    { id: 'textures' as const, label: 'Textures' },
+                    { id: 'hdris' as const, label: 'HDRIs' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setPolyHavenType(t.id)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                      polyHavenType === t.id
+                        ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
+                        : 'border-[#3F3F46] text-[#D4D4D8] hover:border-[#71717A]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+                <a
+                  href="https://polyhaven.com/support-us"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-2 underline underline-offset-2 text-[#FFFFFF] inline-flex items-center gap-1 text-[10px]"
+                >
+                  Support Poly Haven
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
+
+            {polyHavenType === 'textures' && (
+              <div className="flex items-center gap-1 overflow-x-auto pt-1 border-t border-[#27272A]">
+                <span className="text-[10px] font-mono text-[#71717A] mr-1">Category:</span>
+                {['all', 'wood', 'metal', 'rock', 'brick', 'fabric', 'plaster', 'ground', 'concrete'].map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setPolyHavenCategory(cat)}
+                    className={`px-2 py-0.5 rounded text-[10px] font-mono capitalize border whitespace-nowrap ${
+                      polyHavenCategory === cat
+                        ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
+                        : 'border-[#3F3F46] text-[#D4D4D8] hover:border-[#71717A]'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

@@ -132,15 +132,15 @@ test('Firestore rules, blueprint, and Storage rules protect owner-scoped TRELLIS
   assert.match(storageRules, /match \/users\/\{userId\}\/trellis\/\{projectId\}\/\{fileName\}/);
 });
 
-test('all three requested SCARVEX modules integrate Trellis3DWorkspace', () => {
+test('all three requested SCARVEX modules integrate ScultaCadView as active 3D studio', () => {
   const edu = fs.readFileSync(path.join(ROOT, 'src/components/lab3d/Lab3DAiModelStudio.tsx'), 'utf8');
   const labs = fs.readFileSync(path.join(ROOT, 'src/components/v50/EngineeringV50View.tsx'), 'utf8');
   const creative = fs.readFileSync(path.join(ROOT, 'src/components/v50/CreativeV50View.tsx'), 'utf8');
   const products = fs.readFileSync(path.join(ROOT, 'src/components/v50/ProductSystemsV50View.tsx'), 'utf8');
-  assert.match(edu, /Trellis3DWorkspace contextModule="edu_ai"/);
-  assert.match(labs, /Trellis3DWorkspace contextModule="scarvex_labs"/);
-  assert.match(creative, /Trellis3DWorkspace contextModule="scarvex_build"/);
-  assert.match(products, /Trellis3DWorkspace contextModule="scarvex_build"/);
+  assert.match(edu, /<ScultaCadView heading="Sculta CAD & Poly Haven Studio — Edu AI"/);
+  assert.match(labs, /<ScultaCadView heading="Sculta CAD & Poly Haven Studio — SCARVEX LABS"/);
+  assert.match(creative, /<ScultaCadView heading="Sculta CAD & Poly Haven Studio — SCARVEX Build"/);
+  assert.match(products, /<ScultaCadView heading="Sculta CAD & Poly Haven Studio — SCARVEX Build"/);
 });
 
 test('supports TRELLIS_BACKEND, TRELLIS_WORKER, and TRELLIS_DEFAULT_MODEL without exposing secrets', async () => {
@@ -208,7 +208,7 @@ test('lightning speed optimizations are enabled and default starter models are r
 
   const studioSrc = fs.readFileSync(path.join(ROOT, 'src/components/lab3d/Lab3DAiModelStudio.tsx'), 'utf8');
   assert.equal(studioSrc.includes('STARTER_BLUEPRINT'), false);
-  assert.match(studioSrc, /useState<'procedural' \| 'trellis'>\('trellis'\)/);
+  assert.match(studioSrc, /useState<'procedural' \| 'sculta'>\('sculta'\)/);
 
   const workspaceSrc = fs.readFileSync(path.join(ROOT, 'src/components/trellis/Trellis3DWorkspace.tsx'), 'utf8');
   assert.equal(workspaceSrc.includes('PROMPT_SUGGESTIONS'), false);

@@ -1923,6 +1923,14 @@ Rules:
   const { registerMessagingRoutes } = await import('./serverMessagingRoutes.ts');
   registerMessagingRoutes(app);
 
+  // 15J. SCULTA-3D CAD ENGINE — Pure-Rust WASM Parametric Modeling, Manifold Validation & STEP/3MF/GLB Export
+  const { registerScultaRoutes } = await import('./serverSculta.ts');
+  registerScultaRoutes(app);
+
+  // 15K. SCARVEX ULTIMATE 3D MODEL LIBRARY — Gemini 4 Neon Orchestration, Blender bpy Export & Smart Model Intelligence
+  const { registerModelLibraryRoutes } = await import('./serverModelLibrary.ts');
+  registerModelLibraryRoutes(app);
+
   // 16. SCARVEX ADMIN CONTROL CENTER — Strictly Admin-Gated Runtime Health, Provider Status & Audit Logs
   registerAdminRoutes(app, {
     getCacheStats: () => ({
@@ -1965,7 +1973,7 @@ Rules:
       (isStartScript && hasBuiltDist));
 
   const STATIC_ASSET_EXT_RE =
-    /\.(?:js|mjs|cjs|css|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|eot|json|webmanifest|wasm|pdf|mp3|mp4|wav|webm|txt|xml)$/i;
+    /\.(?:js|mjs|cjs|css|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|eot|json|webmanifest|wasm|glb|gltf|obj|stl|fbx|pdf|mp3|mp4|wav|webm|txt|xml)$/i;
 
   const attachStaticFallback = () => {
     app.get('/manifest.webmanifest', (_req, res) => {

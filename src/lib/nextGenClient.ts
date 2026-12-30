@@ -1,4 +1,5 @@
 import { auth } from './firebase';
+import { resilientFetch } from './resilientFetch';
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -13,10 +14,13 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 
 async function postNextGen<T>(path: string, body: Record<string, unknown>): Promise<T> {
   const headers = await getAuthHeaders();
-  const res = await fetch(path, {
+  const res = await resilientFetch(path, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
+    retries: 2,
+    timeoutMs: 35_000,
+    friendlyFallback: 'Connection interrupted while contacting the AI service. Please tap Retry.',
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -77,6 +81,20 @@ export async function generateProcedural3DBlueprint(payload: {
 }): Promise<{ blueprint: Procedural3DBlueprint; meta: { model: string; generatedAt: number; aiGenerated: boolean; mode: string } }> {
   return postNextGen('/api/nextgen/3d-blueprint', payload);
 }
+
+export async function generateAiEnvironmentPatch(payload: {
+  prompt: string;
+  currentConfig?: Record<string, unknown>;
+  imageBase64?: string;
+  imageMimeType?: string;
+}): Promise<{
+  patch: Record<string, unknown>;
+  summary: string;
+  meta: { model: string; generatedAt: number; aiGenerated: boolean };
+}> {
+  return postNextGen('/api/nextgen/3d-environment', payload);
+}
+
 
 export interface DeepPdfAnalysisResult {
   ocrPerformedPages?: number[];

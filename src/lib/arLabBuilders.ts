@@ -182,39 +182,79 @@ export function buildArModel(modelId: string, lowEndMode = false): BuiltArModel 
     }
 
     case 'human_heart': {
-      const lv = new THREE.Mesh(new THREE.SphereGeometry(0.46, seg, seg), makeMat('#DC2626', { roughness: 0.48, metalness: 0.06 }));
-      lv.scale.set(0.88, 1.28, 0.88);
-      lv.position.set(0.18, -0.15, 0);
-      lv.rotation.z = -0.22;
+      const lv = new THREE.Mesh(
+        new THREE.SphereGeometry(0.46, seg, seg),
+        makeMat('#7B1B29', { roughness: 0.34, metalness: 0.05 }),
+      );
+      lv.scale.set(0.84, 1.32, 0.8);
+      lv.position.set(0.18, -0.15, -0.02);
+      lv.rotation.z = 0.22;
       tagPart(lv, 'left_ventricle', partMeshes, new THREE.Vector3(0.55, -0.3, 0));
 
-      const rv = new THREE.Mesh(new THREE.SphereGeometry(0.4, seg, seg), makeMat('#2563EB', { roughness: 0.5, metalness: 0.08 }));
-      rv.scale.set(0.85, 1.12, 0.82);
-      rv.position.set(-0.22, -0.12, 0.14);
-      rv.rotation.z = 0.25;
+      const rv = new THREE.Mesh(
+        new THREE.SphereGeometry(0.4, seg, seg),
+        makeMat('#5D1D2F', { roughness: 0.4, metalness: 0.06 }),
+      );
+      rv.scale.set(0.84, 1.16, 0.76);
+      rv.position.set(-0.2, -0.1, 0.14);
+      rv.rotation.z = -0.18;
       tagPart(rv, 'right_ventricle', partMeshes, new THREE.Vector3(-0.55, -0.2, 0.3));
 
       const atria = new THREE.Group();
-      const la = new THREE.Mesh(new THREE.SphereGeometry(0.27, seg, seg), makeMat('#B91C1C', { roughness: 0.5 }));
-      la.position.set(0.22, 0.42, -0.05);
-      const ra = new THREE.Mesh(new THREE.SphereGeometry(0.26, seg, seg), makeMat('#1D4ED8', { roughness: 0.5 }));
-      ra.position.set(-0.26, 0.42, 0);
+      const la = new THREE.Mesh(new THREE.SphereGeometry(0.26, seg, seg), makeMat('#8E1F30', { roughness: 0.36 }));
+      la.position.set(0.26, 0.4, -0.12);
+      const ra = new THREE.Mesh(new THREE.SphereGeometry(0.27, seg, seg), makeMat('#4A233A', { roughness: 0.42 }));
+      ra.position.set(-0.3, 0.36, 0.04);
       atria.add(la, ra);
       tagPart(atria, 'atria', partMeshes, new THREE.Vector3(0, 0.55, 0));
 
+      const aortaCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.06, 0.32, 0.04),
+        new THREE.Vector3(0.08, 0.82, 0.04),
+        new THREE.Vector3(-0.06, 0.94, -0.1),
+        new THREE.Vector3(-0.18, 0.65, -0.28),
+      ]);
       const arch = new THREE.Mesh(
-        new THREE.TorusGeometry(0.32, 0.1, 14, 40, Math.PI * 1.15),
-        makeMat('#F87171', { roughness: 0.38, metalness: 0.08 }),
+        new THREE.TubeGeometry(aortaCurve, 28, 0.11, 12, false),
+        makeMat('#B92B3A', { roughness: 0.32, metalness: 0.05 }),
       );
-      arch.position.set(0.02, 0.62, -0.08);
-      arch.rotation.z = -0.2;
-      tagPart(arch, 'aorta', partMeshes, new THREE.Vector3(0, 0.9, -0.2));
+      tagPart(arch, 'aorta', partMeshes, new THREE.Vector3(0, 0.96, -0.12));
 
-      root.add(lv, rv, atria, arch);
+      const svc = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.09, 0.095, 0.65, 14),
+        makeMat('#2F5F94', { roughness: 0.38, metalness: 0.06 }),
+      );
+      svc.position.set(-0.4, 0.68, -0.04);
+
+      const pulmCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.12, 0.22, 0.22),
+        new THREE.Vector3(0, 0.54, 0.22),
+        new THREE.Vector3(0.08, 0.62, 0.06),
+      ]);
+      const pulm = new THREE.Mesh(
+        new THREE.TubeGeometry(pulmCurve, 18, 0.085, 12, false),
+        makeMat('#2F5F94', { roughness: 0.38, metalness: 0.06 }),
+      );
+
+      const ladCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.06, 0.28, 0.22),
+        new THREE.Vector3(0.03, 0.08, 0.38),
+        new THREE.Vector3(0.1, -0.16, 0.36),
+        new THREE.Vector3(0.2, -0.45, 0.18),
+      ]);
+      const lad = new THREE.Mesh(
+        new THREE.TubeGeometry(ladCurve, 20, 0.018, 8, false),
+        makeMat('#E03A4C', { roughness: 0.3, metalness: 0.08 }),
+      );
+
+      root.add(lv, rv, atria, arch, svc, pulm, lad);
       animate = (t) => {
         const phase = (t * 1.2) % 1;
-        const pulse = phase < 0.14 ? 1 + Math.sin((phase / 0.14) * Math.PI) * 0.085 : 1 + Math.sin(t * 2) * 0.01;
-        root.scale.setScalar(pulse);
+        const atrial = phase >= 0.06 && phase < 0.26 ? Math.sin(((phase - 0.06) / 0.2) * Math.PI) : 0;
+        const vent = phase >= 0.24 && phase < 0.52 ? Math.sin(((phase - 0.24) / 0.28) * Math.PI) : 0;
+        root.scale.set(1 - vent * 0.055, 1 - vent * 0.032, 1 - vent * 0.055);
+        atria.scale.setScalar(1 - atrial * 0.095);
+        root.rotation.y = Math.sin(t * 0.45) * 0.32 + vent * 0.05;
       };
       break;
     }

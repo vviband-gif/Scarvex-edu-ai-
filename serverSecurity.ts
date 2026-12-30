@@ -144,7 +144,7 @@ export function createSecurityHeadersMiddleware() {
     "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
-    "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://accounts.google.com https://api.openai.com https://openrouter.ai",
+    "connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://accounts.google.com https://api.openai.com https://openrouter.ai https://dl.polyhaven.org https://cdn.polyhaven.org https://api.polyhaven.com",
     "worker-src 'self' blob:",
     "frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.youtube-nocookie.com",
     frameAncestors,

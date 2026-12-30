@@ -144,6 +144,9 @@ test('Kenney curated directory links only to official kenney.nl/assets pages wit
   assert.equal(serverSrc.includes('download-link'), false);
   assert.ok(serverSrc.includes('SCARVEX-EDU-AI/1.0'), 'Must send descriptive User-Agent to Poly Haven');
   assert.ok(serverSrc.includes('Powered by Poly Haven'), 'Must include Poly Haven credit');
+  assert.ok(serverSrc.includes('/api/lab/cc0/polyhaven/assets'), 'Must expose unified Poly Haven catalog route');
+  assert.ok(serverSrc.includes('/api/lab/cc0/polyhaven/download/:id'), 'Must expose safe Poly Haven download route');
+  assert.ok(serverSrc.includes('https://polyhaven.com/support-us'), 'Must link to Poly Haven support page');
 });
 
 test('Category classifier maps scientific, anatomy, space, architecture, and AI assets accurately', () => {

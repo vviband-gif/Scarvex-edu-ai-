@@ -47,7 +47,9 @@ export interface AssetLicenseMetadata {
   notes?: string;
 }
 
-export type Cc0AssetFormat = 'gltf' | 'glb' | 'obj' | 'zip' | 'hdr' | 'exr' | 'procedural';
+export type Cc0AssetFormat = 'gltf' | 'glb' | 'obj' | 'zip' | 'hdr' | 'exr' | 'blend' | 'procedural';
+
+export type PolyHavenAssetType = 'models' | 'textures' | 'hdris';
 
 export type AmbientCgAssetType = 'Material' | 'HDRI' | 'Terrain' | 'Decal' | 'Atlas';
 
