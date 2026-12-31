@@ -1,0 +1,25 @@
+node_modules
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.data
+.scarvex_auth
+.scarvex_uploads
+.aistudio
+dist
+tests
+*.log
+npm-debug.log*
+.DS_Store
+
+# Exclude nested standalone subprojects & desktop/mobile wrappers from SCARVEX image
+youpi-pg
+gpu-worker
+openwa-gateway
+native
+electron
+desktop
+build-resources
+migrations
