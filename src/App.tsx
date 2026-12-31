@@ -46,10 +46,8 @@ import {
   NativeOAuthBridgeView,
 } from './components/NativeOAuthBridgeView';
 import { GuardianPortalView } from './components/consent/GuardianPortalView';
-import { CameraAgeScreeningModal } from './components/consent/CameraAgeScreeningModal';
 import { initConsentGatedAnalytics, trackSeoPageView } from './lib/analytics';
 import { isPublicSeoPath, normalizePathname } from './lib/seoConfig';
-import { auth, sendEmailVerification } from './lib/firebase';
 import { AssistantMode, NavSection, QuizRecord } from './types/study';
 import type { LabSubjectId } from './types/lab3d';
 import type { MusicStudioLaunchSeed } from './types/music';
@@ -131,6 +129,28 @@ const AdminControlCenterView = lazy(() =>
     default: m.AdminControlCenterView,
   })),
 );
+
+const SecurityCommandPanel = lazy(() =>
+  import('./components/security-panel/SecurityCommandPanel').then((m) => ({
+    default: m.SecurityCommandPanel,
+  })),
+);
+
+const PaymentReturnScreen = lazy(() =>
+  import('./components/payments/PaymentReturnScreen').then((m) => ({
+    default: m.PaymentReturnScreen,
+  })),
+);
+
+function getMatchedHiddenAdminPath(): string | null {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return null;
+  const meta = document.querySelector('meta[name="sx-cmd-base"]');
+  const content = meta?.getAttribute('content')?.trim() || '';
+  if (!content || !content.startsWith('/')) return null;
+  const current = window.location.pathname.replace(/\/+$/, '') || '/';
+  const expected = content.replace(/\/+$/, '') || '/';
+  return current === expected ? expected : null;
+}
 
 const MessagingGatewayView = lazy(() =>
   import('./components/messaging/MessagingGatewayView').then((m) => ({
@@ -411,13 +431,18 @@ function readInitialSection(): NavSection {
 }
 
 function ScarvexWorkspace() {
-  const { user, activeUid, authReady, isGuest, refreshCloudData, trackModuleVisited } = useStudy();
-  const { isChildAccountRestricted, cookiePrefs, isMinorAccount } = useLegal();
-  const { isBackendRestricted, consentStatus } = useConsent();
-  const [verifyBusy, setVerifyBusy] = useState<'resend' | 'check' | null>(null);
-  const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
-  const [emailVerifiedNow, setEmailVerifiedNow] = useState(false);
+  const { activeUid, authReady, isGuest, refreshCloudData, trackModuleVisited } = useStudy();
+  const { cookiePrefs, isMinorAccount, syncAgeGroupFromServer } = useLegal();
+  const { statusData, isVerifiedMinor, consentStatus } = useConsent();
   const { mode: viewport } = useViewportMode();
+
+  // Keep LegalContext age band synced with authoritative server-evaluated DOB eligibility
+  useEffect(() => {
+    const elig = statusData?.eligibility;
+    if (elig && elig.birthYear > 0) {
+      syncAgeGroupFromServer(elig.ageBand);
+    }
+  }, [statusData?.eligibility, syncAgeGroupFromServer]);
   const prefersReducedMotion = useReducedMotion();
   const [currentPathname, setCurrentPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? normalizePathname(window.location.pathname) : '/',
@@ -469,15 +494,125 @@ function ScarvexWorkspace() {
     }
   };
 
-  // Keep public /verify/:certificateId and public SEO routes synced with browser history
+  const [exitToastVisible, setExitToastVisible] = useState(false);
+  const exitGuardRef = useRef<number>(0);
+  const historyInitializedRef = useRef(false);
+  const activeSectionRef = useRef<NavSection>(activeSection);
+  activeSectionRef.current = activeSection;
+
+  const navigateToSection = React.useCallback((sec: NavSection) => {
+    setActiveSection((prev) => {
+      if (prev === sec) return prev;
+      try {
+        window.history.pushState(
+          { scarvexSection: sec },
+          '',
+          `${window.location.pathname}${window.location.search}#${sec}`,
+        );
+      } catch {
+        // ignore sandboxed iframe history errors
+      }
+      return sec;
+    });
+  }, []);
+
+  // Seed browser history so mobile Back button & edge-swipe gestures step through app views instead of exiting
   useEffect(() => {
-    const handlePopState = () => {
+    if (!authReady || !activeUid || historyInitializedRef.current) return;
+    historyInitializedRef.current = true;
+    try {
+      const baseUrl = `${window.location.pathname}${window.location.search}`;
+      if (activeSectionRef.current !== 'dashboard') {
+        window.history.replaceState({ scarvexSection: 'dashboard', scarvexBase: true }, '', `${baseUrl}#dashboard`);
+        window.history.pushState(
+          { scarvexSection: activeSectionRef.current },
+          '',
+          `${baseUrl}#${activeSectionRef.current}`,
+        );
+      } else {
+        window.history.replaceState({ scarvexSection: 'dashboard', scarvexBase: true }, '', `${baseUrl}#dashboard`);
+      }
+    } catch {
+      // ignore sandboxed iframe history errors
+    }
+  }, [authReady, activeUid]);
+
+  // Keep public /verify/:certificateId, SEO routes, and in-app section navigation synced with mobile Back / swipe gestures
+  useEffect(() => {
+    let toastTimer: number | null = null;
+    const handlePopState = (event: PopStateEvent) => {
       const nextPath = normalizePathname(window.location.pathname);
       setCurrentPathname(nextPath);
       setVerifyRoute(parseVerifyPath(nextPath));
+
+      if (nextPath !== '/' && isPublicSeoPath(nextPath)) return;
+      if (parseVerifyPath(nextPath).isVerify) return;
+
+      // Give open drawers, modals, or fullscreen labs first chance to consume the back gesture
+      const backEvt = new CustomEvent('scarvex:back-request', { cancelable: true });
+      const notCancelled = window.dispatchEvent(backEvt);
+      if (!notCancelled) {
+        try {
+          window.history.pushState(
+            { scarvexSection: activeSectionRef.current },
+            '',
+            `${window.location.pathname}${window.location.search}#${activeSectionRef.current}`,
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      const stateSection = (event.state as { scarvexSection?: NavSection } | null)?.scarvexSection;
+      if (stateSection && VALID_SECTIONS.includes(stateSection)) {
+        exitGuardRef.current = 0;
+        setExitToastVisible(false);
+        setActiveSection(stateSection);
+        return;
+      }
+
+      if (activeSectionRef.current !== 'dashboard') {
+        exitGuardRef.current = 0;
+        setExitToastVisible(false);
+        setActiveSection('dashboard');
+        try {
+          window.history.pushState(
+            { scarvexSection: 'dashboard', scarvexBase: true },
+            '',
+            `${window.location.pathname}${window.location.search}#dashboard`,
+          );
+        } catch {
+          // ignore
+        }
+        return;
+      }
+
+      // Already on Dashboard: require a deliberate second Back press within 2 seconds to exit
+      const now = Date.now();
+      if (now - exitGuardRef.current < 2000) {
+        setExitToastVisible(false);
+        return;
+      }
+      exitGuardRef.current = now;
+      setExitToastVisible(true);
+      if (toastTimer !== null) window.clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(() => setExitToastVisible(false), 2000);
+      try {
+        window.history.pushState(
+          { scarvexSection: 'dashboard', scarvexGuard: true },
+          '',
+          `${window.location.pathname}${window.location.search}#dashboard`,
+        );
+      } catch {
+        // ignore
+      }
     };
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      if (toastTimer !== null) window.clearTimeout(toastTimer);
+    };
   }, []);
 
   const isPublicContentRoute =
@@ -652,43 +787,52 @@ function ScarvexWorkspace() {
 
   const launchVoiceTutor = () => {
     setAssistantMode('voice_tutor');
-    setActiveSection('assistant');
+    navigateToSection('assistant');
   };
 
   const quickAskAi = (prompt: string) => {
     setAssistantMode('tutor');
     setQueuedAiPrompt(prompt);
-    setActiveSection('assistant');
+    navigateToSection('assistant');
   };
 
   const openDeck = (deckId: string) => {
     setActiveDeckId(deckId);
-    setActiveSection('flashcards');
+    navigateToSection('flashcards');
   };
 
   const launchGeneratedQuiz = (quiz: QuizRecord) => {
     setQueuedQuiz(quiz);
-    setActiveSection('quizzes');
+    navigateToSection('quizzes');
   };
 
   const openPdfTutor = (pdfId: string) => {
     setAssistantPdfId(pdfId);
     setAssistantMode('pdf_tutor');
-    setActiveSection('assistant');
+    navigateToSection('assistant');
   };
 
   const jumpToPdfPage = (pdfId: string, page: number) => {
     setActivePdfJump({ id: pdfId, page });
-    setActiveSection('pdf');
+    navigateToSection('pdf');
   };
 
   const openMusicStudio = (seed?: MusicStudioLaunchSeed) => {
     if (seed) setMusicLaunchSeed(seed);
-    setActiveSection('music_studio');
+    navigateToSection('music_studio');
   };
 
   if (isNativeOAuthBridgeUrl()) {
     return <NativeOAuthBridgeView />;
+  }
+
+  const matchedAdminBase = getMatchedHiddenAdminPath();
+  if (matchedAdminBase) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[#0B0D12]" />}>
+        <SecurityCommandPanel adminBasePath={matchedAdminBase} />
+      </Suspense>
+    );
   }
 
   if (isGuardianPortalUrl()) {
@@ -698,6 +842,18 @@ function ScarvexWorkspace() {
           window.location.assign('/');
         }}
       />
+    );
+  }
+
+  if (currentPathname === '/complete' || currentPathname === '/checkout/complete') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-[var(--bg-canvas)]" />}>
+        <PaymentReturnScreen
+          onBackToApp={() => {
+            window.location.assign('/#settings');
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -750,99 +906,37 @@ function ScarvexWorkspace() {
           if (sec === 'assistant' && assistantMode === 'voice_tutor') {
             setAssistantMode('tutor');
           }
-          setActiveSection(sec);
+          navigateToSection(sec);
         }}
         onLaunchVoiceTutor={launchVoiceTutor}
         onQuickAskAi={quickAskAi}
       >
-        {user && !isGuest && !user.emailVerified && !user.phoneNumber && !emailVerifiedNow && (
-          <div className="mb-4 flex flex-col gap-2.5 rounded-2xl border border-[#292929] bg-[#181818] px-4 py-3 text-xs text-[#FFFFFF] sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-0.5 text-[#A1A1AA]">
-              <p>
-                <strong className="text-[#FFFFFF]">Verify your email for cloud sync:</strong>{' '}
-                Your progress is saved locally right now. Confirm the link sent to{' '}
-                <span className="text-[#FFFFFF]">{user.email || 'your inbox'}</span> to unlock cloud backup.
-              </p>
-              {verifyNotice && <p className="text-[11px] text-[#E4E4E7]">{verifyNotice}</p>}
-            </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={verifyBusy !== null}
-                onClick={async () => {
-                  if (!auth.currentUser) return;
-                  setVerifyBusy('resend');
-                  setVerifyNotice(null);
-                  try {
-                    await sendEmailVerification(auth.currentUser);
-                    setVerifyNotice('Verification email sent. Check your inbox and spam folder.');
-                  } catch {
-                    setVerifyNotice('Please wait a moment before requesting another email.');
-                  } finally {
-                    setVerifyBusy(null);
-                  }
-                }}
-                className="rounded-xl border border-[#292929] bg-[#111111] px-3 py-1.5 font-medium text-[#FFFFFF] hover:border-[#52525B] disabled:opacity-60 transition-colors"
-              >
-                {verifyBusy === 'resend' ? 'Sending...' : 'Resend Email'}
-              </button>
-              <button
-                type="button"
-                disabled={verifyBusy !== null}
-                onClick={async () => {
-                  if (!auth.currentUser) return;
-                  setVerifyBusy('check');
-                  setVerifyNotice(null);
-                  try {
-                    await auth.currentUser.reload();
-                    if (auth.currentUser.emailVerified) {
-                      await auth.currentUser.getIdToken(true);
-                      setEmailVerifiedNow(true);
-                      await refreshCloudData();
-                    } else {
-                      setVerifyNotice('Email not verified yet — open the link in your inbox, then tap again.');
-                    }
-                  } catch {
-                    setVerifyNotice('Could not check status right now. Please try again.');
-                  } finally {
-                    setVerifyBusy(null);
-                  }
-                }}
-                className="rounded-xl bg-[#FFFFFF] px-3.5 py-1.5 font-semibold text-[#000000] hover:bg-[#E4E4E7] disabled:opacity-60 transition-colors"
-              >
-                {verifyBusy === 'check' ? 'Checking...' : "I've Verified — Sync Now"}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {(isChildAccountRestricted || isBackendRestricted) && activeSection !== 'legal' && (
-          <div className="mb-4 flex flex-col gap-2 rounded-2xl border border-[#292929] bg-[#181818] px-4 py-3 text-xs text-[#FFFFFF] sm:flex-row sm:items-center sm:justify-between">
-            <span className="text-[#A1A1AA]">
-              <strong className="text-[#FFFFFF]">Child Safety Mode Active ({consentStatus}):</strong>{' '}
-              Verifiable parent or legal guardian consent is required before restricted processing is enabled.
+        {isVerifiedMinor && consentStatus !== 'APPROVED' && consentStatus !== 'NOT_REQUIRED' && activeSection !== 'legal' && (
+          <div className="mb-3 mx-3 sm:mx-0 mt-2.5 sm:mt-0 flex flex-col gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-xs text-[var(--text)] sm:flex-row sm:items-center sm:justify-between shrink-0">
+            <span className="text-[var(--text-muted)]">
+              <strong className="text-[var(--text)]">Under-18 Privacy Protection Active:</strong>{' '}
+              Zero targeted ads or tracking. Verifiable parent/guardian consent is pending ({consentStatus}).
             </span>
             <button
               type="button"
-              onClick={() => setActiveSection('legal')}
-              className="shrink-0 rounded-xl bg-[#FFFFFF] px-3.5 py-1.5 font-semibold text-[#000000] hover:bg-[#E4E4E7] transition-all active:scale-[0.98]"
+              onClick={() => navigateToSection('legal')}
+              className="shrink-0 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors"
             >
-              Manage Consent
+              Complete Guardian Consent
             </button>
           </div>
         )}
-
         <ErrorBoundary variant="panel" resetKey={activeSection}>
         {activeSection === 'dashboard' && (
           <DashboardView
             viewport={viewport}
-            onNavigate={setActiveSection}
+            onNavigate={navigateToSection}
             onOpenDeck={openDeck}
             onStartGeneratedQuiz={launchGeneratedQuiz}
             onLaunchVoiceTutor={launchVoiceTutor}
             onOpenLab3D={(subject) => {
               setLab3dInitialSubject(subject ?? null);
-              setActiveSection('lab3d');
+              navigateToSection('lab3d');
             }}
           />
         )}
@@ -957,32 +1051,32 @@ function ScarvexWorkspace() {
 
         {activeSection === 'v22_ai' && (
           <Suspense fallback={<WorkspaceSkeleton title="AI Studio" />}>
-            <AiIntelligenceV22View onNavigate={setActiveSection} />
+            <AiIntelligenceV22View onNavigate={navigateToSection} />
           </Suspense>
         )}
 
         {activeSection === 'v22_creative' && (
           <Suspense fallback={<WorkspaceSkeleton title="Creative Studio" />}>
-            <CreativeStudioV22View onNavigate={setActiveSection} />
+            <CreativeStudioV22View onNavigate={navigateToSection} />
           </Suspense>
         )}
 
         {activeSection === 'v22_classroom' && (
           <Suspense fallback={<WorkspaceSkeleton title="Classroom Pro" />}>
-            <ClassroomSuiteV22View onNavigate={setActiveSection} />
+            <ClassroomSuiteV22View onNavigate={navigateToSection} />
           </Suspense>
         )}
 
         {activeSection === 'v22_infra' && (
           <Suspense fallback={<WorkspaceSkeleton title="System & Ops" />}>
-            <InfraOpsV22View onNavigate={setActiveSection} />
+            <InfraOpsV22View onNavigate={navigateToSection} />
           </Suspense>
         )}
 
         {activeSection === 'ai_brain' && (
           <Suspense fallback={<WorkspaceSkeleton title="SCARVEX AI Brain & Agents" />}>
             <AiBrainHubView
-              onNavigate={setActiveSection}
+              onNavigate={navigateToSection}
               onQuickAskAi={quickAskAi}
               onOpenMusicStudio={openMusicStudio}
               onOpenDeck={openDeck}
@@ -993,7 +1087,7 @@ function ScarvexWorkspace() {
         {activeSection === 'study_tools_v21' && (
           <Suspense fallback={<WorkspaceSkeleton title="Study Lab" />}>
             <AdvancedStudyToolsView
-              onNavigate={setActiveSection}
+              onNavigate={navigateToSection}
               onOpenMusicStudio={openMusicStudio}
               onOpenDeck={openDeck}
             />
@@ -1003,7 +1097,7 @@ function ScarvexWorkspace() {
         {activeSection === 'productivity_v21' && (
           <Suspense fallback={<WorkspaceSkeleton title="Productivity Suite" />}>
             <ProductivitySuiteView
-              onNavigate={setActiveSection}
+              onNavigate={navigateToSection}
               onOpenMusicStudio={openMusicStudio}
             />
           </Suspense>
@@ -1027,7 +1121,7 @@ function ScarvexWorkspace() {
               onConsumeSeed={() => setMusicLaunchSeed(null)}
               onLaunchQuiz={launchGeneratedQuiz}
               onAskAiTutor={quickAskAi}
-              onNavigate={setActiveSection}
+              onNavigate={navigateToSection}
             />
           </Suspense>
         )}
@@ -1127,15 +1221,15 @@ function ScarvexWorkspace() {
             initialPage={activePdfJump?.page ?? 1}
             onOpenPdfTutor={openPdfTutor}
             onLaunchQuiz={launchGeneratedQuiz}
-            onOpenNotes={() => setActiveSection('notes')}
+            onOpenNotes={() => navigateToSection('notes')}
             onTurnIntoSong={openMusicStudio}
             onOpenPodcast={(seed) => {
               setPodcastSeed(seed);
-              setActiveSection('podcast_studio');
+              navigateToSection('podcast_studio');
             }}
             onOpenStoryVideo={(seed) => {
               setStoryVideoSeed(seed);
-              setActiveSection('story_video_studio');
+              navigateToSection('story_video_studio');
             }}
           />
         )}
@@ -1179,15 +1273,15 @@ function ScarvexWorkspace() {
 
         {activeSection === 'games' && <BrainGamesView viewport={viewport} />}
 
-        {activeSection === 'leaderboard' && <LeaderboardView onNavigate={setActiveSection} />}
+        {activeSection === 'leaderboard' && <LeaderboardView onNavigate={navigateToSection} />}
 
         {(activeSection === 'achievements' || activeSection === 'gamification') && (
-          <AchievementsView onNavigate={setActiveSection} />
+          <AchievementsView onNavigate={navigateToSection} />
         )}
 
         {activeSection === 'certificates' && (
           <CertificatesView
-            onNavigate={setActiveSection}
+            onNavigate={navigateToSection}
             onOpenVerify={openVerifyCertificate}
           />
         )}
@@ -1233,15 +1327,15 @@ function ScarvexWorkspace() {
           <EcosystemViews
             section={activeSection}
             viewport={viewport}
-            onNavigate={setActiveSection}
+            onNavigate={navigateToSection}
             onOpenOnboarding={() => setRevisitOnboarding(true)}
           />
         )}
         </ErrorBoundary>
       </AppShell>
 
-          <BadgeUnlockModal onViewCollection={() => setActiveSection('achievements')} />
-          <CertificateUnlockModal onNavigate={setActiveSection} />
+          <BadgeUnlockModal onViewCollection={() => navigateToSection('achievements')} />
+          <CertificateUnlockModal onNavigate={navigateToSection} />
           <StreakMilestoneToast />
 
           {revisitOnboarding && (
@@ -1281,9 +1375,24 @@ function ScarvexWorkspace() {
       </AnimatePresence>
 
       <LegalDocumentModal />
-      <CameraAgeScreeningModal />
       <CookieConsentBanner />
       <OfflineStatusBar />
+      <AnimatePresence>
+        {exitToastVisible && (
+          <motion.div
+            key="scarvex-exit-toast"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.16 }}
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[90] rounded-full bg-[#111114]/95 border border-white/15 px-4 py-2 text-xs font-medium text-white shadow-xl pointer-events-none whitespace-nowrap"
+          >
+            Press back again to exit
+          </motion.div>
+        )}
+      </AnimatePresence>
       {introOverlay}
     </>
   );

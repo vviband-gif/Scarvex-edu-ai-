@@ -26,6 +26,8 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
+import { updateProjectedLabelEl } from '../../lib/lab3dLabels';
+import { ViewportFullscreenHud } from '../lab3d/ViewportFullscreenHud';
 
 type LabTab =
   | 'physics'
@@ -485,7 +487,31 @@ export function VirtualLabsV30View() {
   const [anatomySystem, setAnatomySystem] = useState<'thorax' | 'cardio' | 'neural'>('thorax');
   const [anatomyWebglError, setAnatomyWebglError] = useState<string | null>(null);
   const [anatomyRetryNonce, setAnatomyRetryNonce] = useState(0);
+  const [anatomyFullscreen, setAnatomyFullscreen] = useState(false);
+  const [showAnatomyLabels, setShowAnatomyLabels] = useState(true);
+  const showAnatomyLabelsRef = useRef(true);
+  showAnatomyLabelsRef.current = showAnatomyLabels;
   const anatomyRef = useRef<HTMLDivElement | null>(null);
+  const anatomyLabelElsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const anatomyLabels =
+    anatomySystem === 'thorax'
+      ? [
+          { id: 'spine', label: 'Vertebral Spine' },
+          { id: 'ribs', label: 'Rib Cage' },
+          { id: 'sternum', label: 'Sternum' },
+        ]
+      : anatomySystem === 'cardio'
+        ? [
+            { id: 'ventricles', label: 'Heart Chambers' },
+            { id: 'svc', label: 'Vena Cava' },
+            { id: 'pulm', label: 'Pulmonary Artery' },
+            { id: 'aorta', label: 'Aortic Arch' },
+          ]
+        : [
+            { id: 'left_hemi', label: 'Left Hemisphere' },
+            { id: 'right_hemi', label: 'Right Hemisphere' },
+            { id: 'stem', label: 'Brainstem' },
+          ];
 
   useEffect(() => {
     if (tab !== 'anatomy') return;
@@ -531,35 +557,61 @@ export function VirtualLabsV30View() {
       mesh.position.set(...pos);
       mesh.rotation.set(...rot);
       group.add(mesh);
+      return mesh;
     };
 
+    const labelAnchors: Array<{ id: string; obj: THREE.Object3D }> = [];
     if (anatomySystem === 'thorax') {
-      addPart(new THREE.CylinderGeometry(0.18, 0.22, 3.2, 16), '#FFFFFF', [0, 0, -0.5]);
+      labelAnchors.push({ id: 'spine', obj: addPart(new THREE.CylinderGeometry(0.18, 0.22, 3.2, 16), '#FFFFFF', [0, 0, -0.5]) });
       for (let i = -3; i <= 3; i++) {
-        addPart(new THREE.TorusGeometry(1.1 - Math.abs(i) * 0.08, 0.06, 10, 32, Math.PI * 1.65), '#D0D0D0', [0, i * 0.34, 0], [Math.PI / 2, 0, 0.5]);
+        const rib = addPart(new THREE.TorusGeometry(1.1 - Math.abs(i) * 0.08, 0.06, 10, 32, Math.PI * 1.65), '#D0D0D0', [0, i * 0.34, 0], [Math.PI / 2, 0, 0.5]);
+        if (i === 1) labelAnchors.push({ id: 'ribs', obj: rib });
       }
-      addPart(new THREE.BoxGeometry(0.28, 1.8, 0.14), '#FFFFFF', [0, 0.2, 1.0]);
+      labelAnchors.push({ id: 'sternum', obj: addPart(new THREE.BoxGeometry(0.28, 1.8, 0.14), '#FFFFFF', [0, 0.2, 1.0]) });
     } else if (anatomySystem === 'cardio') {
-      addPart(new THREE.SphereGeometry(0.95, 24, 24), '#FFFFFF', [0, 0, 0]);
-      addPart(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 16), '#D0D0D0', [-0.35, 1.0, 0], [0, 0, 0.3]);
-      addPart(new THREE.CylinderGeometry(0.18, 0.18, 1.3, 16), '#808080', [0.45, 0.9, 0.2], [0, 0, -0.4]);
-      addPart(new THREE.TorusGeometry(0.65, 0.12, 12, 28, Math.PI), '#D0D0D0', [0.1, 1.15, -0.1]);
+      labelAnchors.push({ id: 'ventricles', obj: addPart(new THREE.SphereGeometry(0.95, 24, 24), '#FFFFFF', [0, 0, 0]) });
+      labelAnchors.push({ id: 'svc', obj: addPart(new THREE.CylinderGeometry(0.22, 0.22, 1.4, 16), '#D0D0D0', [-0.35, 1.0, 0], [0, 0, 0.3]) });
+      labelAnchors.push({ id: 'pulm', obj: addPart(new THREE.CylinderGeometry(0.18, 0.18, 1.3, 16), '#808080', [0.45, 0.9, 0.2], [0, 0, -0.4]) });
+      labelAnchors.push({ id: 'aorta', obj: addPart(new THREE.TorusGeometry(0.65, 0.12, 12, 28, Math.PI), '#D0D0D0', [0.1, 1.15, -0.1]) });
     } else {
-      addPart(new THREE.SphereGeometry(1.05, 24, 24), '#D0D0D0', [-0.35, 0.5, 0], [0, 0, 0], true);
-      addPart(new THREE.SphereGeometry(1.05, 24, 24), '#FFFFFF', [0.35, 0.5, 0], [0, 0, 0], false);
-      addPart(new THREE.CylinderGeometry(0.22, 0.16, 1.9, 16), '#808080', [0, -0.95, -0.2]);
+      labelAnchors.push({ id: 'left_hemi', obj: addPart(new THREE.SphereGeometry(1.05, 24, 24), '#D0D0D0', [-0.35, 0.5, 0], [0, 0, 0], true) });
+      labelAnchors.push({ id: 'right_hemi', obj: addPart(new THREE.SphereGeometry(1.05, 24, 24), '#FFFFFF', [0.35, 0.5, 0], [0, 0, 0], false) });
+      labelAnchors.push({ id: 'stem', obj: addPart(new THREE.CylinderGeometry(0.22, 0.16, 1.9, 16), '#808080', [0, -0.95, -0.2]) });
     }
     scene.add(group);
+
+    const anatomyRo = new ResizeObserver(() => {
+      const w = Math.max(200, el.clientWidth);
+      const h = Math.max(200, el.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    anatomyRo.observe(el);
 
     let raf = 0;
     const loop = () => {
       raf = requestAnimationFrame(loop);
       group.rotation.y += 0.008;
       renderer.render(scene, camera);
+      const cw = el.clientWidth || width;
+      const ch = el.clientHeight || height;
+      for (const a of labelAnchors) {
+        updateProjectedLabelEl(
+          anatomyLabelElsRef.current[a.id],
+          a.obj,
+          camera,
+          cw,
+          ch,
+          showAnatomyLabelsRef.current,
+          0.5,
+        );
+      }
     };
     loop();
     return () => {
       cancelAnimationFrame(raf);
+      anatomyRo.disconnect();
       detachCtxListeners();
       geoms.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
@@ -571,7 +623,12 @@ export function VirtualLabsV30View() {
   const [astroSpeed, setAstroSpeed] = useState(1.0);
   const [astroWebglError, setAstroWebglError] = useState<string | null>(null);
   const [astroRetryNonce, setAstroRetryNonce] = useState(0);
+  const [astroFullscreen, setAstroFullscreen] = useState(false);
+  const [showAstroLabels, setShowAstroLabels] = useState(true);
+  const showAstroLabelsRef = useRef(true);
+  showAstroLabelsRef.current = showAstroLabels;
   const astroRef = useRef<HTMLDivElement | null>(null);
+  const astroLabelElsRef = useRef<Record<string, HTMLDivElement | null>>({});
   const astroSpeedRef = useRef(astroSpeed);
   astroSpeedRef.current = astroSpeed;
 
@@ -615,7 +672,8 @@ export function VirtualLabsV30View() {
     const sunM = new THREE.MeshBasicMaterial({ color: '#FFFFFF' });
     geoms.push(sunG);
     mats.push(sunM);
-    scene.add(new THREE.Mesh(sunG, sunM));
+    const sunMesh = new THREE.Mesh(sunG, sunM);
+    scene.add(sunMesh);
 
     const planets = [
       { name: 'Mercury', r: 2.0, size: 0.18, speed: 1.6, shade: '#808080' },
@@ -642,6 +700,15 @@ export function VirtualLabsV30View() {
       return { mesh, ...p, angle: Math.random() * Math.PI * 2 };
     });
 
+    const astroRo = new ResizeObserver(() => {
+      const w = Math.max(200, el.clientWidth);
+      const h = Math.max(200, el.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    astroRo.observe(el);
+
     let raf = 0;
     const loop = () => {
       raf = requestAnimationFrame(loop);
@@ -650,10 +717,33 @@ export function VirtualLabsV30View() {
         p.mesh.position.set(Math.cos(p.angle) * p.r, 0, Math.sin(p.angle) * p.r);
       });
       renderer.render(scene, camera);
+      const cw = el.clientWidth || width;
+      const ch = el.clientHeight || height;
+      updateProjectedLabelEl(
+        astroLabelElsRef.current.Sun,
+        sunMesh,
+        camera,
+        cw,
+        ch,
+        showAstroLabelsRef.current,
+        0.7,
+      );
+      for (const p of planetMeshes) {
+        updateProjectedLabelEl(
+          astroLabelElsRef.current[p.name],
+          p.mesh,
+          camera,
+          cw,
+          ch,
+          showAstroLabelsRef.current,
+          0.9,
+        );
+      }
     };
     loop();
     return () => {
       cancelAnimationFrame(raf);
+      astroRo.disconnect();
       detachCtxListeners();
       geoms.forEach((g) => g.dispose());
       mats.forEach((m) => m.dispose());
@@ -1130,8 +1220,29 @@ export function VirtualLabsV30View() {
               </button>
             </div>
           </div>
-          <div className="relative w-full h-[320px] rounded-xl border border-[#292929] bg-[#000000] overflow-hidden">
+          <div
+            className={`w-full bg-[#000000] overflow-hidden ${
+              anatomyFullscreen
+                ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+                : 'relative h-[320px] rounded-xl border border-[#292929]'
+            }`}
+          >
             <div ref={anatomyRef} className="w-full h-full" />
+            <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+              {anatomyLabels.map((lbl) => (
+                <div
+                  key={lbl.id}
+                  ref={(node) => {
+                    anatomyLabelElsRef.current[lbl.id] = node;
+                  }}
+                  style={{ opacity: 0, left: 0, top: 0 }}
+                  className="pointer-events-none absolute inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0a0a0f]/90 border border-white/20 text-[10px] font-medium text-white whitespace-nowrap shadow-md"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-400 shrink-0" />
+                  {lbl.label}
+                </div>
+              ))}
+            </div>
             {anatomyWebglError && (
               <div className="absolute inset-0 z-10">
                 <WebGLFallbackView
@@ -1144,6 +1255,30 @@ export function VirtualLabsV30View() {
                 />
               </div>
             )}
+            <ViewportFullscreenHud
+              isFullscreen={anatomyFullscreen}
+              onToggleFullscreen={() => setAnatomyFullscreen((f) => !f)}
+              fullscreenPositionClass="top-2.5 right-2.5"
+              toolsPositionClass="bottom-3 right-3"
+              title="Anatomy 3D Tools"
+              showLabels={showAnatomyLabels}
+              onToggleLabels={() => setShowAnatomyLabels((v) => !v)}
+            >
+              <div className="grid grid-cols-3 gap-1">
+                {([['thorax', 'Thorax'], ['cardio', 'Heart'], ['neural', 'Brain']] as const).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setAnatomySystem(id)}
+                    className={`rounded-lg border py-1.5 text-[10px] font-medium ${
+                      anatomySystem === id ? 'border-white/50 bg-white text-black' : 'border-white/15 bg-white/5 text-zinc-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </ViewportFullscreenHud>
           </div>
         </div>
       )}
@@ -1166,8 +1301,29 @@ export function VirtualLabsV30View() {
               </button>
             </div>
           </div>
-          <div className="relative w-full h-[320px] rounded-xl border border-[#292929] bg-[#000000] overflow-hidden">
+          <div
+            className={`w-full bg-[#000000] overflow-hidden ${
+              astroFullscreen
+                ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+                : 'relative h-[320px] rounded-xl border border-[#292929]'
+            }`}
+          >
             <div ref={astroRef} className="w-full h-full" />
+            <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+              {['Sun', 'Mercury', 'Venus', 'Earth', 'Mars'].map((body) => (
+                <div
+                  key={body}
+                  ref={(node) => {
+                    astroLabelElsRef.current[body] = node;
+                  }}
+                  style={{ opacity: 0, left: 0, top: 0 }}
+                  className="pointer-events-none absolute inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0a0a0f]/90 border border-white/20 text-[10px] font-medium text-white whitespace-nowrap shadow-md"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" />
+                  {body}
+                </div>
+              ))}
+            </div>
             {astroWebglError && (
               <div className="absolute inset-0 z-10">
                 <WebGLFallbackView
@@ -1183,6 +1339,31 @@ export function VirtualLabsV30View() {
                 />
               </div>
             )}
+            <ViewportFullscreenHud
+              isFullscreen={astroFullscreen}
+              onToggleFullscreen={() => setAstroFullscreen((f) => !f)}
+              fullscreenPositionClass="top-2.5 right-2.5"
+              toolsPositionClass="bottom-3 right-3"
+              title="Astronomy 3D Tools"
+              showLabels={showAstroLabels}
+              onToggleLabels={() => setShowAstroLabels((v) => !v)}
+            >
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                  <span>Orbital Speed</span>
+                  <span className="font-mono text-white">{astroSpeed.toFixed(1)}×</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={4}
+                  step={0.2}
+                  value={astroSpeed}
+                  onChange={(e) => setAstroSpeed(Number(e.target.value))}
+                  className="w-full accent-violet-500"
+                />
+              </div>
+            </ViewportFullscreenHud>
           </div>
         </div>
       )}

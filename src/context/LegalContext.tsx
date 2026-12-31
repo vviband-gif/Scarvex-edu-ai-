@@ -283,6 +283,7 @@ interface LegalContextValue {
   isChildAccountRestricted: boolean;
   activeGuardianChallengeCode: string | null;
   setAccountAgeGroup: (group: AgeGroup) => Promise<void>;
+  syncAgeGroupFromServer: (group: AgeGroup) => void;
   initiateParentalConsent: (input: {
     studentAgeGroup: 'under_13' | '13_to_17';
     guardianName: string;
@@ -1028,6 +1029,19 @@ export const LegalProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ],
   );
 
+  const syncAgeGroupFromServer = useCallback(
+    (group: AgeGroup) => {
+      setAgeGroup((prev) => {
+        if (prev === group) return prev;
+        if (activeUid) {
+          persistLocalSnapshot(activeUid, { ageGroup: group });
+        }
+        return group;
+      });
+    },
+    [activeUid, persistLocalSnapshot],
+  );
+
   const verifyParentalConsentCode = useCallback(
     async (enteredCode: string): Promise<{ ok: boolean; message: string }> => {
       if (!parentalConsent) {
@@ -1306,6 +1320,7 @@ export const LegalProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isChildAccountRestricted,
       activeGuardianChallengeCode,
       setAccountAgeGroup,
+      syncAgeGroupFromServer,
       initiateParentalConsent,
       verifyParentalConsentCode,
       revokeParentalConsent,
@@ -1341,6 +1356,7 @@ export const LegalProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isChildAccountRestricted,
       activeGuardianChallengeCode,
       setAccountAgeGroup,
+      syncAgeGroupFromServer,
       initiateParentalConsent,
       verifyParentalConsentCode,
       revokeParentalConsent,

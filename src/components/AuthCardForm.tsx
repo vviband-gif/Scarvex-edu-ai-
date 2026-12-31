@@ -59,6 +59,10 @@ import {
   validateAndNormalizePhone,
 } from '../lib/phoneCountries';
 import {
+  calculateAgeFromDob,
+  savePendingDobForServer,
+} from '../lib/ageEligibility';
+import {
   type ClientPhoneConfig,
   completeFirebasePhoneLink,
   DEFAULT_COMING_SOON_CONFIG,
@@ -329,20 +333,15 @@ export function AuthCardForm({
   const nativeAuthSessionRef = useRef<{ state: string; pollToken: string } | null>(null);
   const nativePollAbortRef = useRef<boolean>(false);
 
-  // UI-only preview hint from DOB to show guardian inputs; authoritative age is ALWAYS computed on the server.
-  const derivedUiAgeGroup: AgeGroup = (() => {
-    if (isTeacher || !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) return '18_plus';
-    const [y, m, d] = dateOfBirth.split('-').map(Number);
-    const now = new Date();
-    let age = now.getUTCFullYear() - y;
-    const curM = now.getUTCMonth() + 1;
-    const curD = now.getUTCDate();
-    if (curM < m || (curM === m && curD < d)) age -= 1;
-    if (age < 13) return 'under_13';
-    if (age < 18) return '13_to_17';
-    return '18_plus';
-  })();
-  const isMinorSignup = !isTeacher && (derivedUiAgeGroup === 'under_13' || derivedUiAgeGroup === '13_to_17');
+  // Deterministic UTC age calculation shared across Web, Android, and Windows (server remains authoritative).
+  const dobCalc =
+    !isTeacher && /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)
+      ? calculateAgeFromDob(dateOfBirth)
+      : null;
+  const derivedUiAgeGroup: AgeGroup =
+    isTeacher || !dobCalc?.valid || !dobCalc.ageBand ? '18_plus' : dobCalc.ageBand;
+  const isMinorSignup = !isTeacher && Boolean(dobCalc?.valid && dobCalc.isMinor);
+  const isAdultSignup = !isTeacher && Boolean(dobCalc?.valid && dobCalc.isAdult);
 
   useEffect(() => {
     let active = true;
@@ -908,13 +907,24 @@ export function AuthCardForm({
         raiseError('Please accept both the Terms and Conditions and the Privacy Policy to create an account.');
         return;
       }
-      if (!isTeacher && !/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
-        raiseError('Please enter your date of birth. Age eligibility is calculated securely on our server.');
-        return;
+      if (!isTeacher) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
+          raiseError('Please enter your date of birth so we can apply the right age-based privacy protections.');
+          return;
+        }
+        if (!dobCalc?.valid) {
+          raiseError(dobCalc?.error || 'Please enter a valid date of birth.');
+          return;
+        }
       }
       if (isMinorSignup) {
-        if (guardianName.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail.trim())) {
+        const cleanGuardianEmail = guardianEmail.trim().toLowerCase();
+        if (guardianName.trim().length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanGuardianEmail)) {
           raiseError('Students under 18 require a parent or legal guardian name and valid email under India’s DPDP Act, 2023.');
+          return;
+        }
+        if (cleanGuardianEmail === trimmedEmail.toLowerCase()) {
+          raiseError('Parent or guardian email must be different from your student account email.');
           return;
         }
       }
@@ -952,6 +962,15 @@ export function AuthCardForm({
     try {
       await applySelectedPersistence();
       if (mode === 'signup') {
+        if (!isTeacher && dobCalc?.valid) {
+          savePendingDobForServer({
+            dateOfBirth,
+            guardianName: isMinorSignup ? guardianName.trim() : undefined,
+            guardianEmail: isMinorSignup ? guardianEmail.trim().toLowerCase() : undefined,
+            guardianRelationship: isMinorSignup ? guardianRelationship : undefined,
+            createdAtIso: new Date().toISOString(),
+          });
+        }
         savePendingRegistrationConsent({
           ageGroup: isTeacher ? '18_plus' : derivedUiAgeGroup,
           dateOfBirth: isTeacher ? undefined : dateOfBirth,
@@ -1943,37 +1962,63 @@ export function AuthCardForm({
                 className="space-y-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] p-2.5 text-[11px]"
               >
                 {!isTeacher && (
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <label
                       htmlFor="signup-dob"
                       className="block font-medium text-[var(--text-secondary)]"
                     >
-                      Date of Birth (Verified Server-Side — DPDP Act)
+                      Date of Birth
                     </label>
                     <input
                       id="signup-dob"
                       type="date"
                       required
+                      autoComplete="bday"
+                      aria-describedby="signup-dob-hint"
                       max={new Date().toISOString().slice(0, 10)}
                       value={dateOfBirth}
                       onChange={(e) => {
                         const val = e.target.value;
                         setDateOfBirth(val);
-                        if (/^\d{4}-\d{2}-\d{2}$/.test(val)) {
-                          const [y, m, d] = val.split('-').map(Number);
-                          const now = new Date();
-                          let age = now.getUTCFullYear() - y;
-                          if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) {
-                            age -= 1;
-                          }
-                          if (age < 18) setCommsChecked(false);
+                        const checked = calculateAgeFromDob(val);
+                        if (checked.valid && checked.isMinor) {
+                          setCommsChecked(false);
                         }
                       }}
-                      className="w-full min-h-[34px] px-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[#FFFFFF]"
+                      className="w-full min-h-[34px] px-2.5 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-hairline)] text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
                     />
-                    <p className="text-[10px] text-[var(--text-muted)]">
-                      Only birth year, birth month, and eligibility outcome are stored. Full birth date is discarded immediately after server evaluation.
-                    </p>
+                    {isAdultSignup && dobCalc?.exactAge !== undefined ? (
+                      <p
+                        id="signup-dob-hint"
+                        role="status"
+                        className="flex items-center gap-1.5 text-[10.5px] font-medium text-emerald-500"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          Age {dobCalc.exactAge} · Adult account (18+). No parental consent required.
+                        </span>
+                      </p>
+                    ) : isMinorSignup && dobCalc?.exactAge !== undefined ? (
+                      <p
+                        id="signup-dob-hint"
+                        role="status"
+                        className="text-[10.5px] font-medium text-amber-500"
+                      >
+                        Age {dobCalc.exactAge} · Under 18. Verifiable parent/guardian consent required (zero targeted ads &amp; zero tracking).
+                      </p>
+                    ) : dobCalc && !dobCalc.valid ? (
+                      <p
+                        id="signup-dob-hint"
+                        role="alert"
+                        className="text-[10px] text-rose-400"
+                      >
+                        {dobCalc.error}
+                      </p>
+                    ) : (
+                      <p id="signup-dob-hint" className="text-[10px] text-[var(--text-muted)]">
+                        Only birth year, birth month, and eligibility outcome are stored. Full birth date is discarded immediately after server verification.
+                      </p>
+                    )}
                   </div>
                 )}
 

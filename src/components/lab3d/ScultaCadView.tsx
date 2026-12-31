@@ -17,6 +17,8 @@ import {
   Globe,
   Image as ImageIcon,
   Loader2,
+  Maximize2,
+  Minimize2,
   Play,
   RotateCcw,
   Ruler,
@@ -40,6 +42,7 @@ import {
   type ScultaView,
 } from '../../lib/scultaClient';
 import type { Cc0AssetRecord, PolyHavenAssetType } from '../../types/cc0Assets';
+import { ViewportFullscreenHud } from './ViewportFullscreenHud';
 
 type PreviewTab = '3d' | 'render' | 'blueprint';
 type SideTab = 'script' | 'inspect' | 'polyhaven' | 'export';
@@ -236,6 +239,7 @@ export function ScultaGlbViewport({
   wireframeRef.current = wireframe;
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadingExternal, setLoadingExternal] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const frameObject = useCallback((obj: THREE.Object3D) => {
     const cam = cameraRef.current;
@@ -656,7 +660,13 @@ export function ScultaGlbViewport({
   }, [wireframe]);
 
   return (
-    <div className={`relative w-full ${heightClass} rounded-[10px] overflow-hidden border border-[var(--border)] bg-[#101722]`}>
+    <div
+      className={`w-full overflow-hidden bg-[#101722] ${
+        isFullscreen
+          ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+          : `relative ${heightClass} rounded-[10px] border border-[var(--border)]`
+      }`}
+    >
       <div ref={containerRef} className="w-full h-full" />
       {/* Floating 3D-Projected CAD Part Labels */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
@@ -734,6 +744,19 @@ export function ScultaGlbViewport({
           <RotateCcw className="w-3 h-3" />
           Reset
         </button>
+        <button
+          type="button"
+          onClick={() => setIsFullscreen((f) => !f)}
+          title={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
+          className={`p-1 rounded-[6px] border transition-colors ${
+            isFullscreen
+              ? 'bg-white text-black border-white'
+              : 'bg-[#161b22] text-[#e6edf3] border-[#30363d] hover:border-[#58a6ff]'
+          }`}
+        >
+          {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+        </button>
       </div>
       {(loadingExternal || externalBusy) && (
         <div className="absolute inset-0 flex items-center justify-center bg-[#0f1621]/72 text-xs text-[#e6edf3] gap-2 pointer-events-none">
@@ -751,6 +774,41 @@ export function ScultaGlbViewport({
           Select a demo model, generate a CAD part, or import a Poly Haven model.
         </div>
       )}
+
+      <ViewportFullscreenHud
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+        showFullscreenButton={false}
+        toolsPositionClass="bottom-3 right-3"
+        title="CAD Adjustments & Tools"
+        showLabels={showLabels}
+        onToggleLabels={() => setShowLabels((v) => !v)}
+        autoRotate={autoRotate}
+        onToggleAutoRotate={() => setAutoRotate((r) => !r)}
+        wireframe={wireframe}
+        onToggleWireframe={() => setWireframe((w) => !w)}
+        onResetView={() => {
+          if (loadedGroupRef.current) frameObject(loadedGroupRef.current);
+        }}
+      >
+        <div className="space-y-1">
+          <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">Studio Lighting</p>
+          <div className="grid grid-cols-3 gap-1">
+            {(['studio', 'day', 'dark'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setPreset(p)}
+                className={`rounded-lg border py-1.5 text-[10px] font-medium capitalize ${
+                  preset === p ? 'border-white/50 bg-white text-black' : 'border-white/15 bg-white/5 text-zinc-200'
+                }`}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+      </ViewportFullscreenHud>
     </div>
   );
 }

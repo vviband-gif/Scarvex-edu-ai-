@@ -37,6 +37,7 @@ import { useStudy } from '../context/StudyContext';
 import { useLegal } from '../context/LegalContext';
 import { ProfilePersonalizationPanel } from './nextgen/ProfilePersonalizationPanel';
 import { UserPrivacyDashboard } from './UserPrivacyDashboard';
+import { YoupiBillingSection } from './payments/YoupiBillingSection';
 import { auth, sendEmailVerification, sendPasswordResetEmail } from '../lib/firebase';
 import { runEcosystemAi } from '../lib/aiClient';
 import {
@@ -2568,6 +2569,7 @@ function SettingsLegalCard({ onNavigate }: { onNavigate: (section: NavSection) =
         ))}
       </div>
 
+      <YoupiBillingSection />
       <UserPrivacyDashboard onNavigate={onNavigate} />
     </section>
   );

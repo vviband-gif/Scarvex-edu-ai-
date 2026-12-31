@@ -8,20 +8,26 @@ import {
   CheckCircle2,
   Compass,
   Eye,
+  Flame,
   Hand,
   Keyboard,
   Loader2,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
   Sliders,
   Sparkles,
+  Tag,
   Trophy,
+  Zap,
   AlertTriangle,
 } from 'lucide-react';
 import { useStudy } from '../../context/StudyContext';
 import { generateVrMission, type VrMissionData } from '../../lib/nextGenClient';
 import { recordVerifiedProgressEvent } from '../../lib/progressTracker';
+import { updateProjectedLabelEl } from '../../lib/lab3dLabels';
 import {
   attachWebGLContextListeners,
   createSafeRoomEnvironment,
@@ -29,165 +35,44 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
+import { ViewportFullscreenHud } from '../lab3d/ViewportFullscreenHud';
 
-interface VrEnvDef {
-  id: string;
-  name: string;
-  category: string;
-  summary: string;
-  objects: Array<{
-    id: string;
-    name: string;
-    detail: string;
-    shape: 'box' | 'sphere' | 'cylinder' | 'torus' | 'cone' | 'icosahedron';
-    pos: [number, number, number];
-    scale: [number, number, number];
-    shade: number;
-    animate?: 'spin' | 'orbit' | 'bob';
-  }>;
+import {
+  buildVrScene,
+  VR_ENVIRONMENTS,
+  type BuiltVrScene,
+} from '../../lib/vrLabScenes';
+
+const _vrRaycaster = new THREE.Raycaster();
+const _vrPointer = new THREE.Vector2();
+
+function createContactShadowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    const grad = ctx.createRadialGradient(128, 128, 16, 128, 128, 124);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+    grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.22)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
 }
 
-const VR_ENVIRONMENTS: VrEnvDef[] = [
-  {
-    id: 'virtual_classroom',
-    name: 'Virtual Classroom',
-    category: 'General',
-    summary: 'Spatial lecture hall with interactive podium, projection monolith, and acoustic geometry.',
-    objects: [
-      { id: 'board', name: 'Holographic Lecture Board', detail: 'Primary visual display plane for spatial equations and diagrams.', shape: 'box', pos: [0, 1.3, -2.5], scale: [4.2, 2.0, 0.14], shade: 0xe4e4e7 },
-      { id: 'podium', name: 'Instructor Podium', detail: 'Interactive control desk anchoring classroom demonstrations.', shape: 'box', pos: [0, 0.45, -1.1], scale: [0.9, 0.9, 0.6], shade: 0x71717a },
-      { id: 'globe', name: 'Classroom Reference Sphere', detail: 'Rotating demonstration globe for geography and astronomy lessons.', shape: 'sphere', pos: [1.5, 1.0, -1.0], scale: [0.45, 0.45, 0.45], shade: 0xd4d4d8, animate: 'spin' },
-      { id: 'desk_l', name: 'Student Desk Cluster A', detail: 'Collaborative learner station with clear sightline to the board.', shape: 'box', pos: [-1.4, 0.3, 1.2], scale: [1.2, 0.6, 0.8], shade: 0x3f3f46 },
-      { id: 'desk_r', name: 'Student Desk Cluster B', detail: 'Collaborative learner station for peer discussion.', shape: 'box', pos: [1.4, 0.3, 1.2], scale: [1.2, 0.6, 0.8], shade: 0x3f3f46 },
-    ],
-  },
-  {
-    id: 'science_lab',
-    name: 'Virtual Science Lab',
-    category: 'Science',
-    summary: 'Optical bench, containment chambers, and precision measurement cylinders.',
-    objects: [
-      { id: 'bench', name: 'Optical Lab Bench', detail: 'Vibration-damped surface for precision physics and chemistry setups.', shape: 'box', pos: [0, 0.25, 0], scale: [4.2, 0.5, 1.8], shade: 0x27272a },
-      { id: 'flask_a', name: 'Reaction Vessel A', detail: 'Graduated borosilicate column for volumetric synthesis.', shape: 'cylinder', pos: [-1.1, 1.0, 0], scale: [0.4, 1.0, 0.4], shade: 0xe4e4e7, animate: 'bob' },
-      { id: 'prism', name: 'Refraction Prism', detail: 'Disperses incident monochromatic beams into angular spectra.', shape: 'cone', pos: [0, 1.0, 0], scale: [0.55, 0.95, 0.55], shade: 0xffffff, animate: 'spin' },
-      { id: 'coil', name: 'Induction Solenoid', detail: 'Generates uniform axial magnetic field for electromagnetism trials.', shape: 'torus', pos: [1.2, 1.05, 0], scale: [0.5, 0.5, 0.5], shade: 0xa1a1aa, animate: 'spin' },
-    ],
-  },
-  {
-    id: 'historical_agora',
-    name: 'Historical Agora',
-    category: 'History',
-    summary: 'Classical marble colonnade and amphitheater platform illustrating ancient civic architecture.',
-    objects: [
-      { id: 'stylobate', name: 'Stepped Stylobate Base', detail: 'Elevated stone foundation supporting classical Doric columns.', shape: 'box', pos: [0, 0.15, 0], scale: [4.8, 0.3, 3.6], shade: 0x52525b },
-      { id: 'col_1', name: 'West Doric Column', detail: 'Load-bearing fluted column transferring entablature weight downward.', shape: 'cylinder', pos: [-1.8, 1.4, -1.2], scale: [0.32, 2.2, 0.32], shade: 0xe4e4e7 },
-      { id: 'col_2', name: 'East Doric Column', detail: 'Symmetrical column framing the civic assembly space.', shape: 'cylinder', pos: [1.8, 1.4, -1.2], scale: [0.32, 2.2, 0.32], shade: 0xe4e4e7 },
-      { id: 'pediment', name: 'Entablature Architrave', detail: 'Horizontal lintel beam spanning the column capitals.', shape: 'box', pos: [0, 2.6, -1.2], scale: [4.2, 0.35, 0.6], shade: 0xd4d4d8 },
-      { id: 'rostrum', name: 'Orator Rostrum', detail: 'Central stone speaking platform used in public assemblies.', shape: 'cylinder', pos: [0, 0.6, 0.9], scale: [0.75, 0.6, 0.75], shade: 0xa1a1aa },
-    ],
-  },
-  {
-    id: 'space_exploration',
-    name: 'Space Exploration',
-    category: 'Astronomy',
-    summary: 'Orbital mechanics observatory with central star, ringed gas giant, and orbiting satellite.',
-    objects: [
-      { id: 'star', name: 'Primary Star Core', detail: 'Gravitational center driving Keplerian elliptical orbits.', shape: 'sphere', pos: [0, 1.0, 0], scale: [0.95, 0.95, 0.95], shade: 0xffffff, animate: 'spin' },
-      { id: 'planet_1', name: 'Inner Rocky Planet', detail: 'High orbital velocity body subject to stronger solar gravity.', shape: 'sphere', pos: [1.9, 1.0, 0], scale: [0.32, 0.32, 0.32], shade: 0xa1a1aa, animate: 'orbit' },
-      { id: 'planet_2', name: 'Outer Ringed Giant', detail: 'Massive outer world stabilized by icy equatorial ring plane.', shape: 'sphere', pos: [-2.8, 1.1, 0.9], scale: [0.55, 0.55, 0.55], shade: 0xd4d4d8, animate: 'orbit' },
-      { id: 'ring', name: 'Planetary Ring Belt', detail: 'Coplanar ice and silicate particles orbiting within the Roche limit.', shape: 'torus', pos: [0, 1.0, 0], scale: [2.2, 2.2, 0.15], shade: 0x52525b },
-    ],
-  },
-  {
-    id: 'human_anatomy',
-    name: 'Human Anatomy',
-    category: 'Biology',
-    summary: 'Spatial anatomical torso model showcasing thoracic chambers, spine axis, and vascular rings.',
-    objects: [
-      { id: 'spine', name: 'Vertebral Column Axis', detail: 'Segmented dorsal support housing the central spinal cord.', shape: 'cylinder', pos: [0, 1.2, -0.6], scale: [0.24, 2.6, 0.24], shade: 0xa1a1aa },
-      { id: 'heart', name: 'Four-Chambered Heart', detail: 'Muscular pump driving pulmonary and systemic circulation.', shape: 'icosahedron', pos: [-0.25, 1.45, 0.25], scale: [0.52, 0.62, 0.48], shade: 0xffffff, animate: 'bob' },
-      { id: 'lung_l', name: 'Left Lung Lobe', detail: 'Two-lobed respiratory organ optimized for alveolar gas exchange.', shape: 'sphere', pos: [-0.9, 1.45, 0], scale: [0.45, 0.85, 0.45], shade: 0x71717a },
-      { id: 'lung_r', name: 'Right Lung Lobe', detail: 'Three-lobed respiratory chamber flanking the mediastinum.', shape: 'sphere', pos: [0.85, 1.45, 0], scale: [0.48, 0.88, 0.45], shade: 0x71717a },
-      { id: 'aorta', name: 'Aortic Arch Loop', detail: 'Major systemic artery distributing oxygenated blood from the left ventricle.', shape: 'torus', pos: [-0.1, 2.0, 0.2], scale: [0.35, 0.35, 0.35], shade: 0xe4e4e7 },
-    ],
-  },
-  {
-    id: 'chemistry_chamber',
-    name: 'Virtual Chemistry',
-    category: 'Chemistry',
-    summary: 'Crystalline lattice and tetrahedral molecular bond simulator.',
-    objects: [
-      { id: 'carbon', name: 'Central Carbon Atom (sp³)', detail: 'Tetravalent core forming 109.5° covalent bonds.', shape: 'sphere', pos: [0, 1.2, 0], scale: [0.6, 0.6, 0.6], shade: 0xffffff },
-      { id: 'ligand_1', name: 'Apical Ligand 1', detail: 'Top tetrahedral substituent along the vertical symmetry axis.', shape: 'sphere', pos: [0, 2.35, 0], scale: [0.35, 0.35, 0.35], shade: 0xa1a1aa, animate: 'bob' },
-      { id: 'ligand_2', name: 'Basal Ligand 2', detail: 'Equatorial covalent bond partner positioned at 109.5°.', shape: 'sphere', pos: [1.05, 0.65, 0.5], scale: [0.35, 0.35, 0.35], shade: 0xd4d4d8 },
-      { id: 'ligand_3', name: 'Basal Ligand 3', detail: 'Equatorial covalent bond partner maintaining VSEPR equilibrium.', shape: 'sphere', pos: [-1.05, 0.65, 0.5], scale: [0.35, 0.35, 0.35], shade: 0xd4d4d8 },
-      { id: 'orbital', name: 'Molecular Orbital Shell', detail: 'Delocalized probability density surface enclosing bonding electrons.', shape: 'torus', pos: [0, 1.2, 0], scale: [1.3, 1.3, 0.2], shade: 0x52525b, animate: 'spin' },
-    ],
-  },
-  {
-    id: 'physics_arena',
-    name: 'Physics Simulations',
-    category: 'Physics',
-    summary: 'Harmonic oscillator, gyroscope ring, and conservation-of-momentum apparatus.',
-    objects: [
-      { id: 'frame', name: 'Rigid Support Gantry', detail: 'Zero-deflection reference frame for harmonic pendulum trials.', shape: 'box', pos: [0, 2.4, 0], scale: [3.0, 0.2, 0.4], shade: 0x52525b },
-      { id: 'bob_1', name: 'Harmonic Mass Bob', detail: 'Oscillating inertial mass demonstrating T = 2π√(L/g).', shape: 'sphere', pos: [-0.8, 1.0, 0], scale: [0.45, 0.45, 0.45], shade: 0xffffff, animate: 'bob' },
-      { id: 'gyro', name: 'Angular Momentum Gyroscope', detail: 'Spinning rotor resisting external torque via L = Iω.', shape: 'torus', pos: [1.0, 1.15, 0], scale: [0.65, 0.65, 0.25], shade: 0xe4e4e7, animate: 'spin' },
-      { id: 'base', name: 'Calibration Track', detail: 'Metric scale rail for velocity and impulse measurements.', shape: 'box', pos: [0, 0.12, 0], scale: [4.0, 0.24, 1.2], shade: 0x27272a },
-    ],
-  },
-  {
-    id: 'math_studio',
-    name: 'Mathematics Visualization',
-    category: 'Mathematics',
-    summary: '3D geometric solids, polyhedral duality, and coordinate reference planes.',
-    objects: [
-      { id: 'ico', name: 'Regular Icosahedron', detail: 'Platonic solid with 20 equilateral triangular faces and Euler χ = 2.', shape: 'icosahedron', pos: [0, 1.35, 0], scale: [0.95, 0.95, 0.95], shade: 0xffffff, animate: 'spin' },
-      { id: 'torus_knot', name: 'Topological Torus', detail: 'Genus-1 orientable surface with Euler characteristic χ = 0.', shape: 'torus', pos: [-1.8, 1.2, 0.2], scale: [0.65, 0.65, 0.3], shade: 0xd4d4d8, animate: 'spin' },
-      { id: 'cone_sec', name: 'Conic Section Cone', detail: 'Generates circles, ellipses, parabolas, and hyperbolas upon planar slicing.', shape: 'cone', pos: [1.8, 1.15, 0.2], scale: [0.65, 1.3, 0.65], shade: 0xa1a1aa },
-    ],
-  },
-  {
-    id: 'engineering_workshop',
-    name: 'Engineering Workshop',
-    category: 'Engineering',
-    summary: 'Turbine rotor assembly, bearing housing, and structural load truss.',
-    objects: [
-      { id: 'shaft', name: 'Central Drive Shaft', detail: 'Transmits rotational torque T = P/ω across coupled stages.', shape: 'cylinder', pos: [0, 1.1, 0], scale: [0.28, 2.8, 0.28], shade: 0xa1a1aa, animate: 'spin' },
-      { id: 'rotor', name: 'Turbine Impeller Ring', detail: 'High-inertia rotor stage converting fluid flow into mechanical work.', shape: 'torus', pos: [0, 1.2, 0], scale: [1.0, 1.0, 0.3], shade: 0xffffff, animate: 'spin' },
-      { id: 'housing', name: 'Bearing Block Base', detail: 'Machined cast housing supporting radial and axial shaft loads.', shape: 'box', pos: [0, 0.35, 0], scale: [2.6, 0.6, 1.4], shade: 0x3f3f46 },
-    ],
-  },
-  {
-    id: 'robotics_arena',
-    name: 'Robotics Experimentation',
-    category: 'Robotics',
-    summary: 'Autonomous rover chassis, LiDAR turret, and articulated manipulator arm.',
-    objects: [
-      { id: 'chassis', name: 'Autonomous Rover Chassis', detail: 'Differential-drive aluminum platform housing battery and MCU.', shape: 'box', pos: [0, 0.55, 0], scale: [2.1, 0.55, 1.4], shade: 0x52525b },
-      { id: 'lidar', name: '360° LiDAR Sensor Turret', detail: 'Time-of-flight laser scanner constructing SLAM occupancy maps.', shape: 'cylinder', pos: [0, 1.15, 0], scale: [0.42, 0.45, 0.42], shade: 0xffffff, animate: 'spin' },
-      { id: 'wheel_fl', name: 'Drive Wheel Assembly', detail: 'Encoder-equipped traction wheel for closed-loop odometry.', shape: 'cylinder', pos: [-1.15, 0.4, 0.6], scale: [0.38, 0.25, 0.38], shade: 0xd4d4d8 },
-      { id: 'target', name: 'Navigation Waypoint Beacon', detail: 'Spatial obstacle / goal marker used for path-planning calibration.', shape: 'cone', pos: [2.0, 0.75, -1.2], scale: [0.45, 1.1, 0.45], shade: 0xa1a1aa, animate: 'bob' },
-    ],
-  },
-];
-
-function createPrimitive(shape: VrEnvDef['objects'][number]['shape']): THREE.BufferGeometry {
-  switch (shape) {
-    case 'sphere':
-      return new THREE.SphereGeometry(0.65, 28, 20);
-    case 'cylinder':
-      return new THREE.CylinderGeometry(0.5, 0.5, 1, 24);
-    case 'torus':
-      return new THREE.TorusGeometry(0.7, 0.18, 16, 40);
-    case 'cone':
-      return new THREE.ConeGeometry(0.6, 1.1, 24);
-    case 'icosahedron':
-      return new THREE.IcosahedronGeometry(0.65, 0);
-    case 'box':
-    default:
-      return new THREE.BoxGeometry(1, 1, 1);
+function findVrObjectId(obj: THREE.Object3D | null): string {
+  let curr: THREE.Object3D | null = obj;
+  while (curr) {
+    if (typeof curr.userData?.vrObjId === 'string' && curr.userData.vrObjId) {
+      return curr.userData.vrObjId;
+    }
+    curr = curr.parent;
   }
+  return '';
 }
 
 export function VRExperienceLabView() {
@@ -223,16 +108,125 @@ export function VRExperienceLabView() {
   const [sessionSeconds, setSessionSeconds] = useState(0);
   const [webglError, setWebglError] = useState<string | null>(null);
   const [webglRetryNonce, setWebglRetryNonce] = useState(0);
+  const [showLabels, setShowLabels] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Instant Gamification inside every VR room (XP + Discovery + Spot-the-Object Challenge)
+  const [vrXp, setVrXp] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem(`scarvex_vr_xp_${activeUid || 'guest'}`) || 0) || 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [discoveredIds, setDiscoveredIds] = useState<Record<string, boolean>>({});
+  const [questActive, setQuestActive] = useState(false);
+  const [questTargetId, setQuestTargetId] = useState<string | null>(null);
+  const [questSolvedIds, setQuestSolvedIds] = useState<string[]>([]);
+  const [questStreak, setQuestStreak] = useState(0);
+  const [questToast, setQuestToast] = useState<{ kind: 'hit' | 'miss' | 'bonus'; text: string } | null>(null);
+
+  const earnVrXp = (pts: number, reason: string) => {
+    setVrXp((prev) => {
+      const next = prev + pts;
+      try {
+        localStorage.setItem(`scarvex_vr_xp_${activeUid || 'guest'}`, String(next));
+      } catch {
+        // ignore quota errors
+      }
+      return next;
+    });
+    void awardXp(pts, { reason });
+  };
+
+  const handleSelectVrObject = (objId: string) => {
+    if (!objId) return;
+    setSelectedObjId(objId);
+    const obj = activeEnv.objects.find((o) => o.id === objId);
+    if (!discoveredIds[objId]) {
+      setDiscoveredIds((prev) => ({ ...prev, [objId]: true }));
+      earnVrXp(10, `VR inspected ${obj?.name || objId}`);
+      if (!questActive) {
+        setQuestToast({ kind: 'hit', text: `+10 XP · Discovered ${obj?.name || 'object'}` });
+        window.setTimeout(() => setQuestToast((t) => (t?.text.includes('Discovered') ? null : t)), 2200);
+      }
+    }
+
+    if (questActive && questTargetId) {
+      const target = activeEnv.objects.find((o) => o.id === questTargetId);
+      if (objId === questTargetId) {
+        const nextStreak = questStreak + 1;
+        setQuestStreak(nextStreak);
+        const nextSolved = Array.from(new Set([...questSolvedIds, objId]));
+        setQuestSolvedIds(nextSolved);
+        const pts = 15 + Math.min(20, nextStreak * 5);
+        earnVrXp(pts, `VR Quest hit: ${target?.name || objId}`);
+        const remaining = activeEnv.objects.filter((o) => !nextSolved.includes(o.id));
+        if (remaining.length === 0) {
+          setQuestActive(false);
+          setQuestTargetId(null);
+          earnVrXp(40, `VR Mastery Bonus: ${activeEnv.name}`);
+          setQuestToast({ kind: 'bonus', text: `Room Mastered! +${pts + 40} XP Bonus` });
+        } else {
+          const next = remaining[Math.floor(Math.random() * remaining.length)];
+          setQuestTargetId(next.id);
+          setQuestToast({ kind: 'hit', text: `Spot on! +${pts} XP (${nextStreak}x streak)` });
+          window.setTimeout(() => setQuestToast(null), 2000);
+        }
+      } else {
+        setQuestStreak(0);
+        setQuestToast({
+          kind: 'miss',
+          text: `That's ${obj?.name || 'another object'} — find ${target?.name || 'the target'}!`,
+        });
+        window.setTimeout(() => setQuestToast(null), 2300);
+      }
+    }
+  };
+
+  const handleStartVrQuest = () => {
+    if (activeEnv.objects.length === 0) return;
+    setQuestSolvedIds([]);
+    setQuestStreak(0);
+    const pick = activeEnv.objects[Math.floor(Math.random() * activeEnv.objects.length)];
+    setQuestTargetId(pick.id);
+    setQuestActive(true);
+    setQuestToast(null);
+  };
 
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const labelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
+  const handleSelectVrObjectRef = useRef(handleSelectVrObject);
+  handleSelectVrObjectRef.current = handleSelectVrObject;
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
   const rootGroupRef = useRef<THREE.Group | null>(null);
+  const builtSceneRef = useRef<BuiltVrScene | null>(null);
+  const lightsRef = useRef<{
+    hemi: THREE.HemisphereLight;
+    key: THREE.DirectionalLight;
+    rim: THREE.DirectionalLight;
+    floorMat: THREE.MeshStandardMaterial;
+    gridHolder: THREE.Group;
+    maxAniso: number;
+    isSoftwareGl: boolean;
+  } | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const stateRef = useRef({ playing, selectedObjId, rotVelY: 0, rotVelX: 0, zoomDelta: 0 });
+  const activeEnvRef = useRef(activeEnv);
+  activeEnvRef.current = activeEnv;
+  const stateRef = useRef({
+    playing,
+    showLabels,
+    selectedObjId,
+    rotVelY: 0,
+    rotVelX: 0,
+    zoomDelta: 0,
+  });
   stateRef.current.playing = playing;
+  stateRef.current.showLabels = showLabels;
   stateRef.current.selectedObjId = selectedObjId;
 
   // Honest WebXR detection
@@ -282,9 +276,11 @@ export function VRExperienceLabView() {
         setPlaying((p) => !p);
       } else if (e.key.toLowerCase() === 'r') {
         if (cameraRef.current && controlsRef.current) {
-          cameraRef.current.position.set(0, 2.5, 6.2);
-          controlsRef.current.target.set(0, 1.0, 0);
+          const env = activeEnvRef.current;
+          cameraRef.current.position.set(...env.cameraPos);
+          controlsRef.current.target.set(...env.targetPos);
           controlsRef.current.update();
+          if (rootGroupRef.current) rootGroupRef.current.rotation.y = 0;
         }
       }
     };
@@ -292,7 +288,7 @@ export function VRExperienceLabView() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Build Three.js VR / 3D Scene
+  // 1) Initialize persistent WebGLRenderer + studio rig ONCE per mount (prevents context-loss crashes on room switch)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -305,19 +301,30 @@ export function VRExperienceLabView() {
     setWebglError(null);
 
     const renderer = safe.renderer;
-    renderer.setSize(container.clientWidth || 640, container.clientHeight || 420);
+    const isSoftwareGl = safe.isSoftwareGl;
+    const initW = Math.max(240, container.clientWidth || 640);
+    const initH = Math.max(260, container.clientHeight || 420);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(initW, initH);
     renderer.xr.enabled = true;
+    renderer.domElement.className = 'block w-full h-full';
     rendererRef.current = renderer;
 
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+    container.replaceChildren(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x050505);
-    scene.fog = new THREE.Fog(0x050505, 10, 24);
+    const initialEnv = activeEnvRef.current;
+    scene.background = new THREE.Color(initialEnv.backgroundHex);
+    scene.fog = new THREE.Fog(initialEnv.fogHex, initialEnv.fogNear, initialEnv.fogFar);
+    sceneRef.current = scene;
 
-    const env = createSafeRoomEnvironment(renderer, scene, new RoomEnvironment());
+    // Create RoomEnvironment and dispose its source meshes immediately after PMREM bake
+    const roomEnvSource = new RoomEnvironment();
+    const env = createSafeRoomEnvironment(renderer, scene, roomEnvSource);
+    roomEnvSource.dispose();
 
     const detachCtxListeners = attachWebGLContextListeners(
       renderer.domElement,
@@ -325,80 +332,88 @@ export function VRExperienceLabView() {
       () => setWebglError(null),
     );
 
-    const camera = new THREE.PerspectiveCamera(
-      55,
-      (container.clientWidth || 640) / Math.max(1, container.clientHeight || 420),
-      0.1,
-      60,
-    );
-    camera.position.set(0, 2.5, 6.2);
+    const camera = new THREE.PerspectiveCamera(48, initW / initH, 0.1, 80);
+    camera.position.set(...initialEnv.cameraPos);
     cameraRef.current = camera;
 
     const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
+    controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.06;
-    controls.target.set(0, 1.0, 0);
-    controls.minDistance = 2.0;
-    controls.maxDistance = 14;
+    controls.target.set(...initialEnv.targetPos);
+    controls.minDistance = 1.8;
+    controls.maxDistance = 16;
+    controls.maxPolarAngle = Math.PI * 0.495;
+    controls.update();
     controlsRef.current = controls;
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x181818, 0.75));
-    const key = new THREE.DirectionalLight(0xffffff, 2.1);
-    key.position.set(4, 8, 5);
+    // Warm/cool 3-point lighting rig
+    const hemi = new THREE.HemisphereLight(initialEnv.hemiSkyHex, initialEnv.hemiGroundHex, initialEnv.hemiIntensity);
+    scene.add(hemi);
+    const key = new THREE.DirectionalLight(initialEnv.keyColorHex, initialEnv.keyIntensity);
+    key.position.set(5, 9, 6);
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xd4d4d8, 0.9);
-    fill.position.set(-5, 4, -4);
-    scene.add(fill);
+    const rim = new THREE.DirectionalLight(initialEnv.rimColorHex, 1.1);
+    rim.position.set(-6, 5, -5);
+    scene.add(rim);
 
-    const grid = new THREE.GridHelper(18, 36, 0x3f3f46, 0x181818);
-    scene.add(grid);
+    // Grounded studio floor disc + soft radial contact shadow + non-Z-fighting coordinate grid
+    const floorGeo = new THREE.CircleGeometry(14, 64);
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: initialEnv.floorHex,
+      roughness: 0.88,
+      metalness: 0.08,
+    });
+    const floor = new THREE.Mesh(floorGeo, floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.025;
+    scene.add(floor);
+
+    const shadowTex = createContactShadowTexture();
+    const shadowPlaneGeo = new THREE.PlaneGeometry(8.5, 8.5);
+    const shadowPlaneMat = new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.52,
+    });
+    const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.y = -0.012;
+    scene.add(shadowPlane);
+
+    const gridHolder = new THREE.Group();
+    const initialGrid = new THREE.GridHelper(18, 28, initialEnv.gridMajorHex, initialEnv.gridMinorHex);
+    initialGrid.position.y = -0.008;
+    gridHolder.add(initialGrid);
+    scene.add(gridHolder);
 
     const rootGroup = new THREE.Group();
     scene.add(rootGroup);
     rootGroupRef.current = rootGroup;
 
-    const entries: Array<{
-      mesh: THREE.Mesh;
-      mat: THREE.MeshStandardMaterial;
-      def: VrEnvDef['objects'][number];
-      basePos: THREE.Vector3;
-    }> = [];
+    const maxAniso = renderer.capabilities?.getMaxAnisotropy?.() || 4;
+    lightsRef.current = { hemi, key, rim, floorMat, gridHolder, maxAniso, isSoftwareGl };
 
-    for (const def of activeEnv.objects) {
-      const geo = createPrimitive(def.shape);
-      const mat = new THREE.MeshStandardMaterial({
-        color: def.shade,
-        roughness: 0.38,
-        metalness: 0.28,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(def.pos[0], def.pos[1], def.pos[2]);
-      mesh.scale.set(def.scale[0], def.scale[1], def.scale[2]);
-      mesh.userData = { objId: def.id };
-      rootGroup.add(mesh);
-      entries.push({ mesh, mat, def, basePos: mesh.position.clone() });
-    }
-
-    const raycaster = new THREE.Raycaster();
-    const pointer = new THREE.Vector2();
-    let dx = 0;
-    let dy = 0;
+    // Group-aware raycasting (clicking any sub-mesh selects its parent educational assembly)
+    let downX = 0;
+    let downY = 0;
     const onDown = (ev: PointerEvent) => {
-      dx = ev.clientX;
-      dy = ev.clientY;
+      downX = ev.clientX;
+      downY = ev.clientY;
     };
     const onUp = (ev: PointerEvent) => {
-      if (Math.hypot(ev.clientX - dx, ev.clientY - dy) > 6) return;
+      if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 6) return;
+      const built = builtSceneRef.current;
+      if (!built) return;
       const rect = renderer.domElement.getBoundingClientRect();
-      pointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
-      pointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointer, camera);
-      const hits = raycaster.intersectObjects(
-        entries.map((e) => e.mesh),
-        false,
-      );
+      if (rect.width <= 0 || rect.height <= 0) return;
+      _vrPointer.x = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
+      _vrPointer.y = -((ev.clientY - rect.top) / rect.height) * 2 + 1;
+      _vrRaycaster.setFromCamera(_vrPointer, camera);
+      const hits = _vrRaycaster.intersectObjects(built.root.children, true);
       if (hits.length > 0) {
-        setSelectedObjId(String(hits[0].object.userData?.objId || ''));
+        const hitId = findVrObjectId(hits[0].object);
+        if (hitId) handleSelectVrObjectRef.current(hitId);
       }
     };
     renderer.domElement.addEventListener('pointerdown', onDown);
@@ -414,8 +429,16 @@ export function VRExperienceLabView() {
     });
     ro.observe(container);
 
+    // Safe animation loop: WebGL2 fenceSync afterDraw pacing on software WebGL, rAF on hardware GPU
     const clock = new THREE.Clock();
-    renderer.setAnimationLoop(() => {
+    let disposed = false;
+    let frameId = 0;
+    let timerId = 0;
+    let lastSelectedId: string | null = null;
+    const _baseEmissive = new THREE.Color(0x5b21b6);
+
+    const renderFrame = () => {
+      if (disposed) return;
       const t = clock.getElapsedTime();
       const st = stateRef.current;
 
@@ -424,48 +447,229 @@ export function VRExperienceLabView() {
         st.rotVelY *= 0.88;
       }
       if (Math.abs(st.zoomDelta) > 0.001) {
-        camera.position.z = Math.max(2.2, Math.min(12, camera.position.z + st.zoomDelta));
+        camera.position.z = Math.max(2.0, Math.min(14, camera.position.z + st.zoomDelta));
         st.zoomDelta *= 0.85;
       }
 
-      for (const e of entries) {
-        const isSel = st.selectedObjId === e.def.id;
-        e.mat.emissive.setHex(isSel ? 0x52525b : 0x000000);
-        e.mat.emissiveIntensity = isSel ? 0.9 : 0;
+      const built = builtSceneRef.current;
+      if (built) {
+        const selChanged = st.selectedObjId !== lastSelectedId;
+        if (selChanged) lastSelectedId = st.selectedObjId;
 
-        if (st.playing) {
-          if (e.def.animate === 'spin') {
-            e.mesh.rotation.y = t * 0.9;
-          } else if (e.def.animate === 'bob') {
-            e.mesh.position.y = e.basePos.y + Math.sin(t * 2.2) * 0.12;
-          } else if (e.def.animate === 'orbit') {
-            const r = Math.hypot(e.basePos.x, e.basePos.z) || 2.0;
-            const ang = Math.atan2(e.basePos.z, e.basePos.x) + t * 0.55;
-            e.mesh.position.x = Math.cos(ang) * r;
-            e.mesh.position.z = Math.sin(ang) * r;
+        for (const obj of built.objects) {
+          if (selChanged) {
+            const isSel = st.selectedObjId === obj.id;
+            for (const mat of obj.materials) {
+              if (!mat.emissive) continue;
+              if (mat.userData.__vrOrigEmissive === undefined) {
+                mat.userData.__vrOrigEmissive = mat.emissive.getHex();
+                mat.userData.__vrOrigEmissiveInt = mat.emissiveIntensity;
+              }
+              if (isSel) {
+                mat.emissive.copy(_baseEmissive);
+                mat.emissiveIntensity = Math.max(0.45, Number(mat.userData.__vrOrigEmissiveInt || 0));
+              } else {
+                mat.emissive.setHex(Number(mat.userData.__vrOrigEmissive));
+                mat.emissiveIntensity = Number(mat.userData.__vrOrigEmissiveInt || 0);
+              }
+            }
+          }
+
+          if (st.playing) {
+            if (obj.extraAnim) {
+              obj.extraAnim(t);
+            }
+            if (obj.animate === 'bob' && !obj.extraAnim) {
+              obj.group.position.y = obj.basePos.y + Math.sin(t * 2.0) * 0.07;
+            } else if (obj.animate === 'orbit' && obj.orbitRadius && obj.orbitCenter) {
+              const ang = (obj.orbitAngle || 0) + t * (obj.orbitSpeed || 0.35);
+              obj.group.position.x = obj.orbitCenter.x + Math.cos(ang) * obj.orbitRadius;
+              obj.group.position.z = obj.orbitCenter.z + Math.sin(ang) * obj.orbitRadius;
+            }
           }
         }
       }
 
       controls.update();
-      renderer.render(scene, camera);
-    });
+      try {
+        renderer.render(scene, camera);
+      } catch (err) {
+        disposed = true;
+        setWebglError(err instanceof Error ? err.message : 'WebGL render error.');
+        return;
+      }
+
+      if (built) {
+        const cw = container.clientWidth || initW;
+        const ch = container.clientHeight || initH;
+        for (const obj of built.objects) {
+          updateProjectedLabelEl(
+            labelElsRef.current[obj.id],
+            obj.group,
+            camera,
+            cw,
+            ch,
+            st.showLabels,
+            obj.labelOffsetY,
+          );
+        }
+      }
+    };
+
+    const scheduleAfterDraw = (cb: () => void) => {
+      try {
+        const gl = renderer.getContext() as WebGL2RenderingContext;
+        if (gl && typeof gl.fenceSync === 'function') {
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          const poll = () => {
+            if (disposed) {
+              if (sync) gl.deleteSync(sync);
+              return;
+            }
+            const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+            if (state === gl.UNSIGNALED) {
+              timerId = window.setTimeout(poll, 5);
+            } else {
+              if (sync) gl.deleteSync(sync);
+              timerId = window.setTimeout(cb, 80);
+            }
+          };
+          timerId = window.setTimeout(poll, 5);
+          return;
+        }
+      } catch {
+        // Fallback if WebGL1 lacks fenceSync
+      }
+      timerId = window.setTimeout(cb, 120);
+    };
+
+    const tick = () => {
+      if (disposed) return;
+      renderFrame();
+      if (renderer.xr.isPresenting) return;
+      if (isSoftwareGl) {
+        scheduleAfterDraw(tick);
+      } else {
+        frameId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    if (isSoftwareGl) {
+      timerId = window.setTimeout(tick, 16);
+    } else {
+      frameId = window.requestAnimationFrame(tick);
+    }
+
+    // Only hand off to renderer.setAnimationLoop if a real WebXR headset session begins
+    const onXrStart = () => {
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(timerId);
+      renderer.setAnimationLoop(renderFrame);
+    };
+    const onXrEnd = () => {
+      renderer.setAnimationLoop(null);
+      if (!disposed) {
+        if (isSoftwareGl) scheduleAfterDraw(tick);
+        else frameId = window.requestAnimationFrame(tick);
+      }
+    };
+    renderer.xr.addEventListener('sessionstart', onXrStart);
+    renderer.xr.addEventListener('sessionend', onXrEnd);
 
     return () => {
+      disposed = true;
+      window.cancelAnimationFrame(frameId);
+      window.clearTimeout(timerId);
+      renderer.xr.removeEventListener('sessionstart', onXrStart);
+      renderer.xr.removeEventListener('sessionend', onXrEnd);
       renderer.setAnimationLoop(null);
       ro.disconnect();
       detachCtxListeners();
       renderer.domElement.removeEventListener('pointerdown', onDown);
       renderer.domElement.removeEventListener('pointerup', onUp);
-      controls.dispose();
-      entries.forEach((e) => {
-        e.mesh.geometry.dispose();
-        e.mat.dispose();
+      if (builtSceneRef.current) {
+        builtSceneRef.current.dispose();
+        builtSceneRef.current = null;
+      }
+      gridHolder.children.forEach((child) => {
+        const g = child as THREE.GridHelper;
+        g.geometry?.dispose();
+        if (Array.isArray(g.material)) g.material.forEach((m) => m.dispose());
+        else g.material?.dispose();
       });
+      floorGeo.dispose();
+      floorMat.dispose();
+      shadowPlaneGeo.dispose();
+      shadowPlaneMat.dispose();
+      shadowTex.dispose();
+      controls.dispose();
       env.dispose();
       disposeSafeWebGLRenderer(renderer, container);
       rendererRef.current = null;
+      sceneRef.current = null;
+      rootGroupRef.current = null;
+      lightsRef.current = null;
     };
+  }, [webglRetryNonce]);
+
+  // 2) Dynamically swap VR room geometry, lighting & camera WITHOUT destroying the WebGL context
+  useEffect(() => {
+    const scene = sceneRef.current;
+    const rootGroup = rootGroupRef.current;
+    const lights = lightsRef.current;
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!scene || !rootGroup || !lights || !camera || !controls) return;
+
+    if (builtSceneRef.current) {
+      rootGroup.remove(builtSceneRef.current.root);
+      builtSceneRef.current.dispose();
+      builtSceneRef.current = null;
+    }
+
+    rootGroup.rotation.set(0, 0, 0);
+    scene.background = new THREE.Color(activeEnv.backgroundHex);
+    scene.fog = new THREE.Fog(activeEnv.fogHex, activeEnv.fogNear, activeEnv.fogFar);
+    lights.hemi.color.setHex(activeEnv.hemiSkyHex);
+    lights.hemi.groundColor.setHex(activeEnv.hemiGroundHex);
+    lights.hemi.intensity = activeEnv.hemiIntensity;
+    lights.key.color.setHex(activeEnv.keyColorHex);
+    lights.key.intensity = activeEnv.keyIntensity;
+    lights.rim.color.setHex(activeEnv.rimColorHex);
+    lights.floorMat.color.setHex(activeEnv.floorHex);
+
+    // Swap grid helper cleanly with disposal
+    lights.gridHolder.children.forEach((c) => {
+      const gh = c as THREE.GridHelper;
+      gh.geometry?.dispose();
+      if (Array.isArray(gh.material)) gh.material.forEach((m) => m.dispose());
+      else gh.material?.dispose();
+    });
+    lights.gridHolder.clear();
+    const nextGrid = new THREE.GridHelper(18, 28, activeEnv.gridMajorHex, activeEnv.gridMinorHex);
+    nextGrid.position.y = -0.008;
+    lights.gridHolder.add(nextGrid);
+
+    camera.position.set(...activeEnv.cameraPos);
+    controls.target.set(...activeEnv.targetPos);
+    controls.update();
+
+    try {
+      const built = buildVrScene(activeEnv.id, {
+        maxAnisotropy: lights.maxAniso,
+        isSoftwareGl: lights.isSoftwareGl,
+      });
+      // Tag every descendant mesh with its parent object's ID for accurate group raycasting
+      for (const obj of built.objects) {
+        obj.group.userData.vrObjId = obj.id;
+      }
+      rootGroup.add(built.root);
+      builtSceneRef.current = built;
+      setWebglError(null);
+    } catch (err) {
+      setWebglError(err instanceof Error ? err.message : 'Unable to load VR environment.');
+    }
   }, [activeEnv, webglRetryNonce]);
 
   // Real Camera Optical Hand-Gesture Tracker (Permission-Gated)
@@ -727,6 +931,12 @@ export function VRExperienceLabView() {
               onClick={() => {
                 setActiveEnvId(env.id);
                 setSelectedObjId(null);
+                setDiscoveredIds({});
+                setQuestActive(false);
+                setQuestTargetId(null);
+                setQuestSolvedIds([]);
+                setQuestStreak(0);
+                setQuestToast(null);
                 setMission(null);
                 setMissionSubmitted(false);
                 setSessionSeconds(0);
@@ -748,13 +958,41 @@ export function VRExperienceLabView() {
 
       {/* Main 3D Viewport + Spatial Inspector & Gesture Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 rounded-2xl bg-[#111111] border border-[#292929] overflow-hidden flex flex-col">
+        <div
+          className={`lg:col-span-8 bg-[#111111] border border-[#292929] overflow-hidden flex flex-col ${
+            isFullscreen ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0' : 'rounded-2xl'
+          }`}
+        >
           <div className="px-4 py-3 border-b border-[#292929] flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#FFFFFF]">{activeEnv.name}</h2>
-              <p className="text-[11px] text-[#A1A1AA]">{activeEnv.summary}</p>
+              <p className="text-[11px] text-[#A1A1AA]">
+                {Object.keys(discoveredIds).length}/{activeEnv.objects.length} discovered · {vrXp} VR XP
+                {questStreak > 1 ? ` · ${questStreak}x streak` : ''}
+              </p>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleStartVrQuest}
+                className="px-2.5 py-1.5 rounded-lg bg-[#7C3AED] hover:bg-[#6D28D9] text-xs font-semibold text-white inline-flex items-center gap-1"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                {questActive ? 'Restart Quest' : 'Play Quest'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLabels((v) => !v)}
+                aria-pressed={showLabels}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs inline-flex items-center gap-1 ${
+                  showLabels
+                    ? 'bg-white text-black border-white font-semibold'
+                    : 'bg-[#181818] text-[#FFFFFF] border-[#292929]'
+                }`}
+              >
+                <Tag className="w-3.5 h-3.5" />
+                Labels
+              </button>
               <button
                 type="button"
                 onClick={() => setPlaying((p) => !p)}
@@ -767,9 +1005,10 @@ export function VRExperienceLabView() {
                 type="button"
                 onClick={() => {
                   if (cameraRef.current && controlsRef.current) {
-                    cameraRef.current.position.set(0, 2.5, 6.2);
-                    controlsRef.current.target.set(0, 1.0, 0);
+                    cameraRef.current.position.set(...activeEnv.cameraPos);
+                    controlsRef.current.target.set(...activeEnv.targetPos);
                     controlsRef.current.update();
+                    if (rootGroupRef.current) rootGroupRef.current.rotation.y = 0;
                   }
                 }}
                 className="px-2.5 py-1.5 rounded-lg bg-[#181818] border border-[#292929] text-xs text-[#E4E4E7] inline-flex items-center gap-1"
@@ -777,11 +1016,91 @@ export function VRExperienceLabView() {
                 <RotateCcw className="w-3.5 h-3.5" />
                 Reset
               </button>
+              <button
+                type="button"
+                onClick={() => setIsFullscreen((f) => !f)}
+                className="p-1.5 rounded-lg bg-[#181818] border border-[#292929] text-[#FFFFFF]"
+                title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen VR Lab'}
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen VR Lab'}
+              >
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
             </div>
           </div>
 
-          <div className="relative h-[400px] sm:h-[460px] bg-[#000000]">
+          <div className={`relative bg-[#000000] overflow-hidden ${isFullscreen ? 'flex-1 min-h-0' : 'h-[400px] sm:h-[460px]'}`}>
             <div ref={mountRef} className="w-full h-full" />
+
+            {/* Clickable 3D-Projected Object Labels */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+              {activeEnv.objects.map((o) => {
+                const isSel = selectedObjId === o.id;
+                const found = Boolean(discoveredIds[o.id]);
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    ref={(node) => {
+                      labelElsRef.current[o.id] = node;
+                    }}
+                    onClick={() => handleSelectVrObject(o.id)}
+                    style={{ opacity: 0, left: 0, top: 0 }}
+                    className={`absolute inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-medium whitespace-nowrap shadow-md transition-colors ${
+                      isSel
+                        ? 'bg-[#6D28D9] border-[#C4B5FD] text-white'
+                        : 'bg-[#0a0a0f]/90 border-white/20 text-white hover:border-[#A78BFA]'
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        found ? 'bg-emerald-400' : 'bg-sky-400'
+                      }`}
+                    />
+                    {o.name}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Active VR Quest Banner & XP Toast */}
+            {(questActive || questToast) && (
+              <div className="pointer-events-none absolute top-3 left-3 right-3 z-20 flex flex-col items-center gap-1.5">
+                {questActive && questTargetId && (
+                  <div className="pointer-events-auto inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-[#0a0a0f]/92 px-3.5 py-2 text-xs text-white shadow-xl">
+                    <Trophy className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span>
+                      Find & tap:{' '}
+                      <strong className="text-amber-200 font-semibold">
+                        {activeEnv.objects.find((o) => o.id === questTargetId)?.name}
+                      </strong>{' '}
+                      <span className="text-white/60 tabular-nums">
+                        ({questSolvedIds.length}/{activeEnv.objects.length})
+                      </span>
+                    </span>
+                    {questStreak > 1 && (
+                      <span className="inline-flex items-center gap-0.5 text-rose-300 font-semibold">
+                        <Flame className="w-3 h-3" />
+                        {questStreak}x
+                      </span>
+                    )}
+                  </div>
+                )}
+                {questToast && (
+                  <div
+                    className={`rounded-lg border px-3 py-1.5 text-xs font-semibold shadow-lg ${
+                      questToast.kind === 'bonus'
+                        ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                        : questToast.kind === 'hit'
+                          ? 'border-emerald-400/60 bg-emerald-950/90 text-emerald-200'
+                          : 'border-rose-400/60 bg-rose-950/90 text-rose-200'
+                    }`}
+                  >
+                    {questToast.text}
+                  </div>
+                )}
+              </div>
+            )}
+
             {webglError && (
               <div className="absolute inset-0 z-10 p-3">
                 <WebGLFallbackView
@@ -797,6 +1116,76 @@ export function VRExperienceLabView() {
                 />
               </div>
             )}
+
+            <ViewportFullscreenHud
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+              showFullscreenButton={false}
+              toolsPositionClass="bottom-3 right-3"
+              title="VR Adjustments & Tools"
+              showLabels={showLabels}
+              onToggleLabels={() => setShowLabels((v) => !v)}
+              autoRotate={playing}
+              onToggleAutoRotate={() => setPlaying((p) => !p)}
+              onResetView={() => {
+                if (cameraRef.current && controlsRef.current) {
+                  cameraRef.current.position.set(...activeEnv.cameraPos);
+                  controlsRef.current.target.set(...activeEnv.targetPos);
+                  controlsRef.current.update();
+                  if (rootGroupRef.current) rootGroupRef.current.rotation.y = 0;
+                }
+              }}
+            >
+              <div className="space-y-1">
+                <label htmlFor="vr-room-switch" className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">
+                  Switch VR Room
+                </label>
+                <select
+                  id="vr-room-switch"
+                  value={activeEnvId}
+                  onChange={(e) => {
+                    setActiveEnvId(e.target.value);
+                    setSelectedObjId(null);
+                    setDiscoveredIds({});
+                    setQuestActive(false);
+                    setQuestTargetId(null);
+                    setQuestSolvedIds([]);
+                    setQuestStreak(0);
+                    setQuestToast(null);
+                    setMission(null);
+                    setMissionSubmitted(false);
+                    setSessionSeconds(0);
+                  }}
+                  className="w-full rounded-lg border border-white/15 bg-zinc-900 px-2.5 py-1.5 text-[11px] text-white"
+                >
+                  {VR_ENVIRONMENTS.map((env) => (
+                    <option key={env.id} value={env.id}>
+                      {env.name} ({env.category})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleStartVrQuest}
+                  className="rounded-lg bg-[#7C3AED] px-2.5 py-2 text-[11px] font-semibold text-white hover:bg-[#6D28D9]"
+                >
+                  {questActive ? 'Restart Quest' : 'Play Quest'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGestureEnabled((v) => !v)}
+                  className={`rounded-lg border px-2.5 py-2 text-[11px] font-medium ${
+                    gestureEnabled
+                      ? 'border-white/50 bg-white text-black'
+                      : 'border-white/15 bg-white/5 text-zinc-200 hover:bg-white/10'
+                  }`}
+                >
+                  {gestureEnabled ? 'Stop Gestures' : 'Hand Gestures'}
+                </button>
+              </div>
+            </ViewportFullscreenHud>
           </div>
 
           <div className="px-4 py-2.5 border-t border-[#292929] bg-[#111111] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#A1A1AA]">
@@ -826,20 +1215,30 @@ export function VRExperienceLabView() {
               <p className="text-xs text-[#A1A1AA]">Click any 3D element in the room or pick below to inspect.</p>
             )}
             <div className="space-y-1.5">
-              {activeEnv.objects.map((o) => (
-                <button
-                  key={o.id}
-                  type="button"
-                  onClick={() => setSelectedObjId(o.id)}
-                  className={`w-full text-left px-3 py-2 rounded-lg text-xs border transition-colors ${
-                    selectedObjId === o.id
-                      ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF] font-semibold'
-                      : 'bg-[#181818] text-[#E4E4E7] border-[#292929] hover:border-[#71717A]'
-                  }`}
-                >
-                  {o.name}
-                </button>
-              ))}
+              {activeEnv.objects.map((o) => {
+                const seen = Boolean(discoveredIds[o.id]);
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    onClick={() => handleSelectVrObject(o.id)}
+                    className={`w-full text-left px-3 py-2 rounded-lg text-xs border transition-colors flex items-center justify-between gap-2 ${
+                      selectedObjId === o.id
+                        ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF] font-semibold'
+                        : 'bg-[#181818] text-[#E4E4E7] border-[#292929] hover:border-[#71717A]'
+                    }`}
+                  >
+                    <span className="truncate">{o.name}</span>
+                    {seen && (
+                      <CheckCircle2
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          selectedObjId === o.id ? 'text-emerald-700' : 'text-emerald-400'
+                        }`}
+                      />
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

@@ -167,6 +167,20 @@ export function AppShell({
   const [quickOpen, setQuickOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [avatarModalOpen, setAvatarModalOpen] = useState(false);
+  const [viewportFullscreen, setViewportFullscreen] = useState(false);
+
+  useEffect(() => {
+    const syncInitial = () => {
+      setViewportFullscreen(document.body.dataset.scarvexViewportFullscreen === 'true');
+    };
+    const onFsEvent = (e: Event) => {
+      const detail = (e as CustomEvent<{ active?: boolean }>).detail;
+      setViewportFullscreen(Boolean(detail?.active));
+    };
+    syncInitial();
+    window.addEventListener('scarvex:viewport-fullscreen', onFsEvent);
+    return () => window.removeEventListener('scarvex:viewport-fullscreen', onFsEvent);
+  }, []);
   const [quickQuery, setQuickQuery] = useState('');
   const [quickActiveIdx, setQuickActiveIdx] = useState(0);
   const [goChordActive, setGoChordActive] = useState(false);
@@ -271,12 +285,40 @@ export function AppShell({
     syncHistoryState();
   }, [activeSection]);
 
+  // Intercept mobile back / swipe-back gesture to close open drawers or modals before changing views
+  useEffect(() => {
+    const onBackRequest = (e: Event) => {
+      if (quickOpen) {
+        e.preventDefault();
+        setQuickOpen(false);
+      } else if (shortcutsOpen) {
+        e.preventDefault();
+        setShortcutsOpen(false);
+      } else if (avatarModalOpen) {
+        e.preventDefault();
+        setAvatarModalOpen(false);
+      } else if (notifOpen) {
+        e.preventDefault();
+        setNotifOpen(false);
+      } else if (drawerOpen) {
+        e.preventDefault();
+        setDrawerOpen(false);
+      }
+    };
+    window.addEventListener('scarvex:back-request', onBackRequest);
+    return () => window.removeEventListener('scarvex:back-request', onBackRequest);
+  }, [quickOpen, shortcutsOpen, avatarModalOpen, notifOpen, drawerOpen]);
+
   const navigateBack = () => {
+    setDrawerOpen(false);
     if (sectionHistoryIdxRef.current > 0) {
       sectionHistoryIdxRef.current -= 1;
       skipHistoryPushRef.current = true;
-      setDrawerOpen(false);
       onNavigate(sectionHistoryRef.current[sectionHistoryIdxRef.current]);
+      return;
+    }
+    if (activeSection !== 'dashboard') {
+      onNavigate('dashboard');
     }
   };
 
@@ -625,6 +667,8 @@ export function AppShell({
 
   const [drawerQuery, setDrawerQuery] = useState('');
 
+  const isFullScreenChat = activeSection === 'assistant';
+
   const isMobileLockedView =
     viewport === 'mobile' && (activeSection === 'assistant' || activeSection === 'quizzes');
 
@@ -645,7 +689,9 @@ export function AppShell({
           initial={false}
           animate={{ width: sidebarCollapsed ? 68 : 260 }}
           transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className="shrink-0 h-full scarvex-sidebar-glass flex flex-col overflow-hidden"
+          className={`shrink-0 h-full scarvex-sidebar-glass flex flex-col overflow-hidden ${
+            viewportFullscreen ? 'hidden' : ''
+          }`}
         >
           <div className="h-[52px] px-3 border-b border-[var(--border)] flex items-center justify-between gap-2 shrink-0">
             {!sidebarCollapsed && (
@@ -848,7 +894,11 @@ export function AppShell({
 
       {/* TABLET COMPACT NAVIGATION RAIL (768px - 1199px) */}
       {viewport === 'tablet' && (
-        <aside className="w-[76px] shrink-0 h-full scarvex-sidebar-glass flex flex-col items-center py-2.5 gap-1.5 overflow-hidden">
+        <aside
+          className={`w-[76px] shrink-0 h-full scarvex-sidebar-glass flex flex-col items-center py-2.5 gap-1.5 overflow-hidden ${
+            viewportFullscreen ? 'hidden' : ''
+          }`}
+        >
           <button
             type="button"
             onClick={() => onNavigate('dashboard')}
@@ -962,7 +1012,7 @@ export function AppShell({
         <header
           className={`shrink-0 z-30 h-[52px] scarvex-header-glass flex items-center justify-between gap-3 ${
             viewport === 'mobile' ? 'px-3 pt-safe' : 'px-6'
-          }`}
+          } ${viewportFullscreen ? 'hidden' : ''}`}
         >
           <div className="flex items-center gap-1.5 min-w-0">
             {viewport === 'mobile' && (
@@ -980,13 +1030,15 @@ export function AppShell({
             <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
-                disabled={!historyState.canBack}
+                disabled={!historyState.canBack && activeSection === 'dashboard'}
                 onClick={navigateBack}
                 aria-label="Go back"
                 title={
                   historyState.prevSection
                     ? `Back to ${findNavItem(historyState.prevSection).label} (Alt+←)`
-                    : 'Back (Alt+←)'
+                    : activeSection !== 'dashboard'
+                      ? 'Back to Home'
+                      : 'Back (Alt+←)'
                 }
                 className="w-7 h-7 rounded-[6px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--card-hover)] disabled:opacity-30 disabled:pointer-events-none transition-colors"
               >
@@ -1366,37 +1418,8 @@ export function AppShell({
           </div>
         </header>
 
-        {/* Guest Mode Local-Only Banner (compact single line on mobile) */}
-        {isGuest && (
-          <div className="shrink-0 px-3 sm:px-6 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-hairline)] flex items-center justify-between gap-2 text-[11px] sm:text-xs">
-            <span className="text-[var(--text-secondary)] truncate">
-              {accountRole === 'teacher' ? 'Teacher Guest Mode' : 'Student Guest Mode'} — saved locally. Sign up to sync.
-            </span>
-            <button
-              type="button"
-              onClick={() => exitSession()}
-              className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-md bg-[var(--text-primary)] text-[var(--bg-canvas)] hover:opacity-90 font-semibold whitespace-nowrap shrink-0 transition-opacity"
-            >
-              Sign Up
-            </button>
-          </div>
-        )}
-
-        {syncNotice && (
-          <div className="shrink-0 px-3 sm:px-6 py-1.5 bg-[var(--bg-surface)] border-b border-[var(--border-hairline)] flex items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
-            <span className="truncate">{syncNotice}</span>
-            <button
-              type="button"
-              onClick={clearSyncNotice}
-              className="text-[#D0D0D0] hover:underline whitespace-nowrap font-medium"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
         {/* Active Study Mode Focus Banner */}
-        {studyMode?.active && (
+        {!viewportFullscreen && studyMode?.active && (
           <div className="shrink-0 px-3 sm:px-6 py-2 bg-[#FFFFFF] text-[#000000] border-b border-[#292929] flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -1428,32 +1451,44 @@ export function AppShell({
         <main
           ref={mainScrollRef}
           className={`relative flex-1 min-w-0 min-h-0 bg-transparent ${
-            viewport === 'mobile'
-              ? isMobileLockedView
-                ? 'overflow-hidden px-3 pt-2.5 pb-2 flex flex-col'
-                : 'overflow-y-auto overscroll-y-contain px-3 pt-3 pb-5'
-              : viewport === 'tablet'
-                ? 'overflow-y-auto overscroll-y-contain px-5 py-5 pb-24'
-                : 'overflow-y-auto overscroll-y-contain px-8 2xl:px-10 py-6 pb-24'
+            viewportFullscreen
+              ? 'overflow-visible p-0 flex flex-col'
+              : isFullScreenChat
+                ? 'overflow-hidden p-0 flex flex-col'
+                : viewport === 'mobile'
+                  ? isMobileLockedView
+                    ? 'overflow-hidden px-3 pt-2.5 pb-2 flex flex-col'
+                    : 'overflow-y-auto overscroll-y-contain px-3 pt-3 pb-5'
+                  : viewport === 'tablet'
+                    ? 'overflow-y-auto overscroll-y-contain px-5 py-5 pb-24'
+                    : 'overflow-y-auto overscroll-y-contain px-8 2xl:px-10 py-6 pb-24'
           }`}
         >
-          <div
-            aria-hidden="true"
-            className="pointer-events-none fixed inset-0 opacity-35 scarvex-ambient-grid z-0"
-          />
+          {!viewportFullscreen && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none fixed inset-0 opacity-35 scarvex-ambient-grid -z-10"
+            />
+          )}
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
               key={activeSection}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -5 }}
-              transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className={`relative z-10 max-w-[1440px] 2xl:max-w-[1580px] mx-auto w-full min-w-0 ${
-                isMobileLockedView ? 'h-full min-h-0 flex flex-col flex-1' : ''
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className={`w-full min-w-0 ${
+                viewportFullscreen
+                  ? 'h-full min-h-0 flex flex-col flex-1'
+                  : isFullScreenChat
+                    ? 'h-full min-h-0 flex flex-col flex-1'
+                    : `max-w-[1440px] 2xl:max-w-[1580px] mx-auto ${
+                        isMobileLockedView ? 'h-full min-h-0 flex flex-col flex-1' : ''
+                      }`
               }`}
             >
               {children}
-              {viewport !== 'mobile' && activeSection !== 'settings' && activeSection !== 'dashboard' && (
+              {!viewportFullscreen && viewport !== 'mobile' && activeSection !== 'settings' && activeSection !== 'dashboard' && activeSection !== 'assistant' && (
                 <AppFooterAttribution />
               )}
             </motion.div>
@@ -1464,7 +1499,9 @@ export function AppShell({
         {viewport === 'mobile' && (
           <nav
             aria-label="Mobile Navigation"
-            className="shrink-0 z-40 px-2.5 pt-1 pb-2 pb-safe bg-transparent overflow-visible"
+            className={`shrink-0 z-40 px-2.5 pt-1 pb-2 pb-safe bg-transparent overflow-visible ${
+              viewportFullscreen ? 'hidden' : ''
+            }`}
           >
             <div className="scarvex-dock-glass rounded-[22px] grid grid-cols-5 items-center h-[64px] px-1.5 relative overflow-visible">
               {/* 1. Home */}

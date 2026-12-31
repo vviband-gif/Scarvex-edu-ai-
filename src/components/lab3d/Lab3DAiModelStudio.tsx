@@ -19,6 +19,7 @@ import {
   Save,
   Sliders,
   Sparkles,
+  Tag,
   Upload,
 } from 'lucide-react';
 import { useStudy } from '../../context/StudyContext';
@@ -36,6 +37,8 @@ import {
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
 import { ScultaCadView } from './ScultaCadView';
+import { updateProjectedLabelEl } from '../../lib/lab3dLabels';
+import { ViewportFullscreenHud } from './ViewportFullscreenHud';
 
 
 function createPartGeometry(shape: Procedural3DPart['shape']): THREE.BufferGeometry {
@@ -88,11 +91,13 @@ export function Lab3DAiModelStudio() {
   // Interactive 3D controls
   const [playing, setPlaying] = useState(true);
   const [wireframe, setWireframe] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
   const [explodeFactor, setExplodeFactor] = useState(0);
   const [simValues, setSimValues] = useState<Record<string, number>>({});
   const [selectedPart, setSelectedPart] = useState<Procedural3DPart | null>(null);
   const [arSupported, setArSupported] = useState<boolean | null>(null);
   const [webglError, setWebglError] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Real progress tracking
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -104,10 +109,12 @@ export function Lab3DAiModelStudio() {
   const modelGroupRef = useRef<THREE.Group | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
-  const stateRef = useRef({ playing, wireframe, explodeFactor, simValues, selectedPartId: '' });
+  const labelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
+  const stateRef = useRef({ playing, wireframe, showLabels, explodeFactor, simValues, selectedPartId: '' });
   stateRef.current = {
     playing,
     wireframe,
+    showLabels,
     explodeFactor,
     simValues,
     selectedPartId: selectedPart?.id || '',
@@ -344,6 +351,19 @@ export function Lab3DAiModelStudio() {
 
       controls.update();
       renderer.render(scene, camera);
+      const cw = container.clientWidth || 640;
+      const ch = container.clientHeight || 420;
+      for (let i = 0; i < meshMeta.length && i < 10; i++) {
+        const item = meshMeta[i];
+        updateProjectedLabelEl(
+          labelElsRef.current[item.part.id],
+          item.mesh,
+          camera,
+          cw,
+          ch,
+          st.showLabels,
+        );
+      }
     };
     animate();
 
@@ -715,6 +735,17 @@ export function Lab3DAiModelStudio() {
               </button>
               <button
                 type="button"
+                onClick={() => setShowLabels((v) => !v)}
+                aria-pressed={showLabels}
+                className={`px-2.5 py-1.5 rounded-lg border text-xs inline-flex items-center gap-1 ${
+                  showLabels ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]' : 'bg-[#181818] text-[#E4E4E7] border-[#292929]'
+                }`}
+              >
+                <Tag className="w-3.5 h-3.5" />
+                Labels
+              </button>
+              <button
+                type="button"
                 onClick={resetCamera}
                 className="px-2.5 py-1.5 rounded-lg bg-[#181818] border border-[#292929] text-xs text-[#E4E4E7] inline-flex items-center gap-1 hover:border-[#FFFFFF]"
               >
@@ -724,8 +755,36 @@ export function Lab3DAiModelStudio() {
             </div>
           </div>
 
-          <div className="relative h-[400px] sm:h-[460px] bg-[#000000]">
+          <div
+            className={`bg-[#000000] overflow-hidden ${
+              isFullscreen ? 'fixed inset-0 z-[70] w-screen h-dvh' : 'relative h-[400px] sm:h-[460px]'
+            }`}
+          >
             <div ref={mountRef} className="w-full h-full" />
+            <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+              {blueprint.parts.slice(0, 10).map((part) => {
+                const isSel = selectedPart?.id === part.id;
+                return (
+                  <button
+                    key={part.id}
+                    type="button"
+                    ref={(node) => {
+                      labelElsRef.current[part.id] = node;
+                    }}
+                    onClick={() => setSelectedPart(part)}
+                    style={{ opacity: 0, left: 0, top: 0 }}
+                    className={`absolute inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10px] font-medium whitespace-nowrap shadow-md transition-opacity duration-150 ${
+                      isSel
+                        ? 'bg-[#7C3AED] border-[#C4B5FD] text-white'
+                        : 'bg-[#0a0a0f]/90 border-white/20 text-white hover:border-[#A78BFA]'
+                    }`}
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: part.shade || '#38bdf8' }} />
+                    {part.name}
+                  </button>
+                );
+              })}
+            </div>
             {webglError && (
               <div className="absolute inset-0 z-10 p-3">
                 <WebGLFallbackView
@@ -740,6 +799,37 @@ export function Lab3DAiModelStudio() {
                 />
               </div>
             )}
+
+            <ViewportFullscreenHud
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+              fullscreenPositionClass="top-2.5 right-2.5"
+              toolsPositionClass="bottom-3 right-3"
+              title="3D Studio Tools"
+              showLabels={showLabels}
+              onToggleLabels={() => setShowLabels((v) => !v)}
+              autoRotate={playing}
+              onToggleAutoRotate={() => setPlaying((p) => !p)}
+              wireframe={wireframe}
+              onToggleWireframe={() => setWireframe((w) => !w)}
+              onResetView={resetCamera}
+            >
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                  <span>Explode Parts</span>
+                  <span className="font-mono text-white">{Math.round(explodeFactor * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={explodeFactor}
+                  onChange={(e) => setExplodeFactor(Number(e.target.value))}
+                  className="w-full accent-violet-500"
+                />
+              </div>
+            </ViewportFullscreenHud>
           </div>
 
           {/* Export & AR Bar */}

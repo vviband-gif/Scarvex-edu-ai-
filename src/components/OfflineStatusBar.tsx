@@ -19,7 +19,7 @@ export const OfflineStatusBar: React.FC = () => {
 
   const isOffline = !isNetworkOnline || offlineMode;
   const shouldShow =
-    isOffline || pendingSyncCount > 0 || isSyncingCloud || Boolean(syncNotice);
+    isOffline || pendingSyncCount > 0 || isSyncingCloud;
 
   if (!shouldShow) return null;
 

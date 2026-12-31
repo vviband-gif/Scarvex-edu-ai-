@@ -16,6 +16,7 @@ import {
   Play,
   SlidersHorizontal,
   Square,
+  Tag,
   Trash2,
   Wrench,
 } from 'lucide-react';
@@ -33,6 +34,7 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
+import { updateProjectedLabelEl } from '../../lib/lab3dLabels';
 import {
   loadV50Store,
   makeV50Id,
@@ -41,6 +43,7 @@ import {
   type V50StoreState,
 } from '../../lib/v50Store';
 import { ScultaCadView } from '../lab3d/ScultaCadView';
+import { ViewportFullscreenHud } from '../lab3d/ViewportFullscreenHud';
 
 type EngTab =
   | 'robot_arch'
@@ -111,6 +114,17 @@ function MechanicalCadCanvas({
   targetExplodeRef.current = explode;
   const [webglError, setWebglError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [showLabels, setShowLabels] = useState(true);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const showLabelsRef = useRef(showLabels);
+  showLabelsRef.current = showLabels;
+  const labelElsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const partLabels =
+    preset === 'bracket'
+      ? ['Base Plate', 'Upright Gusset', 'Center Rib', 'Bearing Housing', 'Inner Race']
+      : preset === 'actuator'
+        ? ['Stator Body', 'Ring Gear', 'Planet Gear 1', 'Output Flange', 'Drive Shaft']
+        : ['Lower Deck', 'Top Deck', 'LiDAR Mast', 'Front Wheel', 'Rear Wheel'];
 
   useEffect(() => {
     const el = hostRef.current;
@@ -187,8 +201,8 @@ function MechanicalCadCanvas({
     const sH = heightMm / 60;
     const sB = boreMm / 30;
 
-    const parts: Array<{ mesh: THREE.Object3D; basePos: THREE.Vector3; explodeOffset: THREE.Vector3 }> = [];
-    const addPart = (mesh: THREE.Object3D, basePos: THREE.Vector3, explodeOffset: THREE.Vector3) => {
+    const parts: Array<{ mesh: THREE.Object3D; basePos: THREE.Vector3; explodeOffset: THREE.Vector3; label?: string }> = [];
+    const addPart = (mesh: THREE.Object3D, basePos: THREE.Vector3, explodeOffset: THREE.Vector3, label?: string) => {
       mesh.position.copy(basePos);
       mesh.traverse((child) => {
         if ((child as THREE.Mesh).isMesh) {
@@ -197,26 +211,26 @@ function MechanicalCadCanvas({
         }
       });
       assembly.add(mesh);
-      parts.push({ mesh, basePos, explodeOffset });
+      parts.push({ mesh, basePos, explodeOffset, label });
     };
 
     if (preset === 'bracket') {
       const basePlate = new THREE.Mesh(new THREE.BoxGeometry(2.4 * sL, 0.24, 1.4), matDarkAnodized);
-      addPart(basePlate, new THREE.Vector3(0, -0.7, 0), new THREE.Vector3(0, -0.5, 0));
+      addPart(basePlate, new THREE.Vector3(0, -0.7, 0), new THREE.Vector3(0, -0.5, 0), 'Base Plate');
 
       const upright = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.5 * sH, 1.35), matMachined);
-      addPart(upright, new THREE.Vector3(-0.95 * sL, 0.05 * sH, 0), new THREE.Vector3(-0.6, 0.3, 0));
+      addPart(upright, new THREE.Vector3(-0.95 * sL, 0.05 * sH, 0), new THREE.Vector3(-0.6, 0.3, 0), 'Upright Gusset');
 
       const rib = new THREE.Mesh(new THREE.BoxGeometry(1.1 * sL, 0.85 * sH, 0.16), matPolymer);
-      addPart(rib, new THREE.Vector3(-0.35 * sL, -0.15, 0), new THREE.Vector3(0, 0.4, 0));
+      addPart(rib, new THREE.Vector3(-0.35 * sL, -0.15, 0), new THREE.Vector3(0, 0.4, 0), 'Center Rib');
 
       const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.55 * sB, 0.55 * sB, 0.52, 32), matSteel);
       housing.rotation.z = Math.PI / 2;
-      addPart(housing, new THREE.Vector3(-0.68 * sL, 0.35 * sH, 0), new THREE.Vector3(0.7, 0.5, 0));
+      addPart(housing, new THREE.Vector3(-0.68 * sL, 0.35 * sH, 0), new THREE.Vector3(0.7, 0.5, 0), 'Bearing Housing');
 
       const innerRace = new THREE.Mesh(new THREE.TorusGeometry(0.32 * sB, 0.09, 16, 32), matMachined);
       innerRace.rotation.y = Math.PI / 2;
-      addPart(innerRace, new THREE.Vector3(-0.4 * sL, 0.35 * sH, 0), new THREE.Vector3(1.2, 0.5, 0));
+      addPart(innerRace, new THREE.Vector3(-0.4 * sL, 0.35 * sH, 0), new THREE.Vector3(1.2, 0.5, 0), 'Inner Race');
 
       [-0.45, 0.45].forEach((zOff, idx) => {
         const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.42, 6), matSteel);
@@ -225,11 +239,11 @@ function MechanicalCadCanvas({
     } else if (preset === 'actuator') {
       const stator = new THREE.Mesh(new THREE.CylinderGeometry(0.9 * sB, 0.9 * sB, 1.2 * sL, 32), matDarkAnodized);
       stator.rotation.z = Math.PI / 2;
-      addPart(stator, new THREE.Vector3(-0.4, 0, 0), new THREE.Vector3(-0.7, 0, 0));
+      addPart(stator, new THREE.Vector3(-0.4, 0, 0), new THREE.Vector3(-0.7, 0, 0), 'Stator Body');
 
       const ringGear = new THREE.Mesh(new THREE.TorusGeometry(0.82 * sB, 0.16, 16, 36), matSteel);
       ringGear.rotation.y = Math.PI / 2;
-      addPart(ringGear, new THREE.Vector3(0.35 * sL, 0, 0), new THREE.Vector3(0.3, 0, 0));
+      addPart(ringGear, new THREE.Vector3(0.35 * sL, 0, 0), new THREE.Vector3(0.3, 0, 0), 'Ring Gear');
 
       for (let i = 0; i < 3; i++) {
         const ang = (i / 3) * Math.PI * 2;
@@ -237,25 +251,25 @@ function MechanicalCadCanvas({
         planet.rotation.z = Math.PI / 2;
         const py = Math.sin(ang) * 0.45 * sB;
         const pz = Math.cos(ang) * 0.45 * sB;
-        addPart(planet, new THREE.Vector3(0.35 * sL, py, pz), new THREE.Vector3(0.65, py * 0.8, pz * 0.8));
+        addPart(planet, new THREE.Vector3(0.35 * sL, py, pz), new THREE.Vector3(0.65, py * 0.8, pz * 0.8), i === 0 ? 'Planet Gear 1' : undefined);
       }
 
       const outputFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.68 * sB, 0.72 * sB, 0.22 * sH, 28), matMachined);
       outputFlange.rotation.z = Math.PI / 2;
-      addPart(outputFlange, new THREE.Vector3(0.75 * sL, 0, 0), new THREE.Vector3(1.25, 0, 0));
+      addPart(outputFlange, new THREE.Vector3(0.75 * sL, 0, 0), new THREE.Vector3(1.25, 0, 0), 'Output Flange');
 
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * sB, 0.18 * sB, 1.3 * sL, 20), matSteel);
       shaft.rotation.z = Math.PI / 2;
-      addPart(shaft, new THREE.Vector3(0.95 * sL, 0, 0), new THREE.Vector3(1.7, 0, 0));
+      addPart(shaft, new THREE.Vector3(0.95 * sL, 0, 0), new THREE.Vector3(1.7, 0, 0), 'Drive Shaft');
     } else {
       const deck = new THREE.Mesh(new THREE.BoxGeometry(2.6 * sL, 0.16, 1.65), matDarkAnodized);
-      addPart(deck, new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, -0.35, 0));
+      addPart(deck, new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, -0.35, 0), 'Lower Deck');
 
       const topDeck = new THREE.Mesh(new THREE.BoxGeometry(2.2 * sL, 0.12, 1.35), matMachined);
-      addPart(topDeck, new THREE.Vector3(0, 0.45 * sH, 0), new THREE.Vector3(0, 0.8, 0));
+      addPart(topDeck, new THREE.Vector3(0, 0.45 * sH, 0), new THREE.Vector3(0, 0.8, 0), 'Top Deck');
 
       const lidarMast = new THREE.Mesh(new THREE.CylinderGeometry(0.36 * sB, 0.42 * sB, 0.34, 24), matSteel);
-      addPart(lidarMast, new THREE.Vector3(0.35 * sL, 0.72 * sH, 0), new THREE.Vector3(0, 1.35, 0));
+      addPart(lidarMast, new THREE.Vector3(0.35 * sL, 0.72 * sH, 0), new THREE.Vector3(0, 1.35, 0), 'LiDAR Mast');
 
       const wheelCoords: Array<[number, number]> = [
         [-0.85 * sL, 0.98],
@@ -263,10 +277,10 @@ function MechanicalCadCanvas({
         [0.85 * sL, 0.98],
         [0.85 * sL, -0.98],
       ];
-      wheelCoords.forEach(([wx, wz]) => {
+      wheelCoords.forEach(([wx, wz], idx) => {
         const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42 * sB, 0.42 * sB, 0.24, 24), matPolymer);
         wheel.rotation.x = Math.PI / 2;
-        addPart(wheel, new THREE.Vector3(wx, -0.45, wz), new THREE.Vector3(wx * 0.25, -0.25, wz * 0.55));
+        addPart(wheel, new THREE.Vector3(wx, -0.45, wz), new THREE.Vector3(wx * 0.25, -0.25, wz * 0.55), idx === 0 ? 'Rear Wheel' : idx === 2 ? 'Front Wheel' : undefined);
       });
     }
 
@@ -280,6 +294,12 @@ function MechanicalCadCanvas({
       }
       controls.update();
       renderer.render(scene, camera);
+      const cw = el.clientWidth || 640;
+      const ch = el.clientHeight || 380;
+      for (const p of parts) {
+        if (!p.label) continue;
+        updateProjectedLabelEl(labelElsRef.current[p.label], p.mesh, camera, cw, ch, showLabelsRef.current, 0.55);
+      }
     };
     animate();
 
@@ -310,8 +330,40 @@ function MechanicalCadCanvas({
   }, [preset, lengthMm, heightMm, boreMm, retryNonce]);
 
   return (
-    <div className="relative w-full h-[380px] rounded-xl border border-[#292929] bg-[#111111] overflow-hidden">
+    <div
+      className={`w-full overflow-hidden bg-[#111111] ${
+        isFullscreen
+          ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+          : 'relative h-[380px] rounded-xl border border-[#292929]'
+      }`}
+    >
       <div ref={hostRef} className="w-full h-full" />
+      <button
+        type="button"
+        onClick={() => setShowLabels((v) => !v)}
+        aria-pressed={showLabels}
+        className={`absolute top-2.5 right-14 z-20 inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-medium ${
+          showLabels ? 'bg-white text-black border-white' : 'bg-[#0a0a0f]/90 text-white border-white/20'
+        }`}
+      >
+        <Tag className="w-3 h-3" />
+        Labels
+      </button>
+      <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+        {partLabels.map((lbl) => (
+          <div
+            key={lbl}
+            ref={(node) => {
+              labelElsRef.current[lbl] = node;
+            }}
+            style={{ opacity: 0, left: 0, top: 0 }}
+            className="pointer-events-none absolute inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0a0a0f]/90 border border-white/20 text-[10px] font-medium text-white whitespace-nowrap shadow-md"
+          >
+            <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+            {lbl}
+          </div>
+        ))}
+      </div>
       {webglError && (
         <div className="absolute inset-0 z-10">
           <WebGLFallbackView
@@ -328,6 +380,15 @@ function MechanicalCadCanvas({
           />
         </div>
       )}
+      <ViewportFullscreenHud
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+        fullscreenPositionClass="top-2.5 right-2.5"
+        toolsPositionClass="bottom-3 right-3"
+        title="CAD Assembly Tools"
+        showLabels={showLabels}
+        onToggleLabels={() => setShowLabels((v) => !v)}
+      />
     </div>
   );
 }

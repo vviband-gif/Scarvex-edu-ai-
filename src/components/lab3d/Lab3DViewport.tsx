@@ -40,6 +40,7 @@ import {
   createSafeWebGLRenderer,
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
+import { ViewportFullscreenHud } from './ViewportFullscreenHud';
 import type {
   ArduinoRuntimeState,
   CameraPresetId,
@@ -234,16 +235,23 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
 
     const toggleFullscreen = async () => {
       const el = outerRef.current;
-      if (!el) return;
-      try {
-        if (!document.fullscreenElement) {
-          await el.requestFullscreen();
-        } else {
+      if (document.fullscreenElement) {
+        try {
           await document.exitFullscreen();
+        } catch {
+          setIsFullscreen(false);
         }
-      } catch {
-        // Ignore if blocked in embedded iframe
+        return;
       }
+      if (el?.requestFullscreen) {
+        try {
+          await el.requestFullscreen();
+          return;
+        } catch {
+          // Fallback to edge-to-edge CSS fullscreen inside iframes / mobile browsers
+        }
+      }
+      setIsFullscreen((v) => !v);
     };
 
     useEffect(() => {
@@ -784,9 +792,11 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
     return (
       <div
         ref={outerRef}
-        className={`relative w-full ${
-          isFullscreen ? 'h-screen rounded-none' : 'h-[400px] sm:h-[480px] lg:h-[540px] rounded-2xl'
-        } overflow-hidden bg-[#000000] border border-[var(--border)] select-none`}
+        className={`w-full ${
+          isFullscreen
+            ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+            : 'relative h-[400px] sm:h-[480px] lg:h-[540px] rounded-2xl border border-[var(--border)]'
+        } overflow-hidden bg-[#000000] select-none`}
       >
         <input
           ref={fileInputRef}
@@ -1058,7 +1068,7 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
             )}
 
             {/* Collapsible Unified Bottom Control Dock */}
-            <div className="absolute bottom-3 left-3 right-3 z-10 flex flex-col items-center pointer-events-none">
+            <div className="absolute bottom-3 left-3 right-24 sm:right-3 z-10 flex flex-col items-start sm:items-center pointer-events-none">
               <div className="pointer-events-auto rounded-xl bg-[#101010]/92 border border-[#303030] px-2.5 py-2 shadow-xl max-w-full">
                 <div className="flex items-center gap-1.5 flex-wrap justify-center">
                   <button
@@ -1199,6 +1209,100 @@ export const Lab3DViewport = React.forwardRef<Lab3DViewportHandle, Lab3DViewport
                 </div>
               </div>
             </div>
+
+            <ViewportFullscreenHud
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={() => void toggleFullscreen()}
+              showFullscreenButton={false}
+              toolsPositionClass="bottom-3 right-3"
+              title="Lab Adjustments & Tools"
+              showLabels={showLabels}
+              onToggleLabels={() => setShowLabels((v) => !v)}
+              autoRotate={playing}
+              onToggleAutoRotate={onTogglePlay}
+              onResetView={handleLocalReset}
+            >
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setLightingMode((m) => (m === 'day' ? 'night' : 'day'))}
+                  className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-[11px] font-medium text-zinc-200 hover:bg-white/10"
+                >
+                  Light: {lightingMode === 'day' ? 'Day' : 'Night'}
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleCameraMode}
+                  className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-[11px] font-medium text-zinc-200 hover:bg-white/10"
+                >
+                  {cameraMode === 'walk' ? 'Orbit Mode' : 'Walk Mode'}
+                </button>
+              </div>
+              <div className="space-y-1">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">Tool &amp; Speed</p>
+                <div className="grid grid-cols-3 gap-1">
+                  {(['inspect', 'move', 'rotate'] as const).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setToolMode(t)}
+                      className={`rounded-lg border py-1.5 text-[10px] font-medium capitalize ${
+                        toolMode === t
+                          ? 'border-white/50 bg-white text-black'
+                          : 'border-white/15 bg-white/5 text-zinc-200'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-3 gap-1 pt-1">
+                  {[0.5, 1, 2].map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => onSpeedChange(sp)}
+                      className={`rounded-lg border py-1 text-[10px] font-mono ${
+                        speed === sp
+                          ? 'border-violet-400/60 bg-violet-600/30 text-white'
+                          : 'border-white/15 bg-white/5 text-zinc-200'
+                      }`}
+                    >
+                      {sp}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">Camera Views</p>
+                <div className="grid grid-cols-3 gap-1">
+                  {CAMERA_PRESETS.map((preset) => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => applyCameraPreset(preset.id)}
+                      className={`rounded-lg border py-1 text-[10px] ${
+                        activePreset === preset.id && cameraMode === 'orbit'
+                          ? 'border-white/50 bg-white text-black font-semibold'
+                          : 'border-white/15 bg-white/5 text-zinc-200'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <select
+                value={qualityMode}
+                onChange={(e) => setQualityMode(e.target.value as QualityMode)}
+                aria-label="Rendering quality"
+                className="w-full rounded-lg border border-white/15 bg-zinc-900 px-2.5 py-1.5 text-[11px] text-white"
+              >
+                <option value="auto">LOD: Auto</option>
+                <option value="high">LOD: High</option>
+                <option value="eco">LOD: Android Eco</option>
+              </select>
+            </ViewportFullscreenHud>
           </>
         )}
       </div>

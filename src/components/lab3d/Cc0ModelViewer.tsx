@@ -17,6 +17,7 @@ import {
   RotateCw,
   ShieldCheck,
   SlidersHorizontal,
+  Tag,
   X,
 } from 'lucide-react';
 import {
@@ -26,6 +27,8 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { verifyAssetLicense } from '../../lib/cc0License';
+import { extractMeshLabelAnchors, updateProjectedLabelEl } from '../../lib/lab3dLabels';
+import { ViewportFullscreenHud } from './ViewportFullscreenHud';
 import type {
   Cc0AssetRecord,
   Cc0ModelStats,
@@ -123,6 +126,8 @@ export function Cc0ModelViewer({
   const [bgMode, setBgMode] = useState<ViewerBackgroundMode>('obsidian');
   const [wireframe, setWireframe] = useState(false);
   const [autoRotate, setAutoRotate] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
+  const [partLabels, setPartLabels] = useState<Array<{ id: string; label: string }>>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showHud, setShowHud] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -131,6 +136,11 @@ export function Cc0ModelViewer({
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [stats, setStats] = useState<Cc0ModelStats | null>(null);
   const [activeResUrl, setActiveResUrl] = useState<string | undefined>(asset.previewModelUrl);
+
+  const labelAnchorsRef = useRef<Array<{ id: string; label: string; mesh: THREE.Object3D }>>([]);
+  const labelElsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const showLabelsRef = useRef(showLabels);
+  showLabelsRef.current = showLabels;
 
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -203,6 +213,11 @@ export function Cc0ModelViewer({
     });
     requestRenderRef.current?.();
   }, [wireframe]);
+
+  // Repaint projected 3D labels when toggled
+  useEffect(() => {
+    requestRenderRef.current?.();
+  }, [showLabels]);
 
   // Apply quality mode updates (pixel ratio, shadows, texture anisotropy)
   useEffect(() => {
@@ -414,6 +429,19 @@ export function Cc0ModelViewer({
         renderDirty = false;
         controls.update();
         renderer.render(scene, camera);
+        const w = el.clientWidth || 640;
+        const h = el.clientHeight || 420;
+        const anchors = labelAnchorsRef.current;
+        for (let i = 0; i < anchors.length; i++) {
+          updateProjectedLabelEl(
+            labelElsRef.current[anchors[i].id],
+            anchors[i].mesh,
+            camera,
+            w,
+            h,
+            showLabelsRef.current,
+          );
+        }
         const done = () => {
           renderBusy = false;
           if (renderDirty || (controls.autoRotate && !isSoftwareGl)) {
@@ -473,6 +501,10 @@ export function Cc0ModelViewer({
 
       scene.add(root);
       loadedGroupRef.current = root;
+
+      const anchors = extractMeshLabelAnchors(root, 8);
+      labelAnchorsRef.current = anchors;
+      setPartLabels(anchors.map(({ id, label }) => ({ id, label })));
 
       const fittedHeight = size.y * scale;
       controls.target.set(0, Math.max(0.4, fittedHeight * 0.45), 0);
@@ -723,7 +755,7 @@ export function Cc0ModelViewer({
     <div
       ref={wrapperRef}
       className={`rounded-2xl border border-[#3F3F46] bg-[#0A0A0A] overflow-hidden flex flex-col ${
-        isFullscreen ? 'fixed inset-0 z-50 rounded-none border-0' : ''
+        isFullscreen ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0' : ''
       }`}
     >
       {/* Top Minimal Header */}
@@ -778,8 +810,25 @@ export function Cc0ModelViewer({
       </div>
 
       {/* Main Unobstructed 3D Stage */}
-      <div className={`relative w-full ${isFullscreen ? 'flex-1 min-h-0' : 'h-[400px] sm:h-[440px]'}`}>
+      <div className={`relative w-full overflow-hidden ${isFullscreen ? 'flex-1 min-h-0' : 'h-[400px] sm:h-[440px]'}`}>
         <div ref={hostRef} className="w-full h-full" />
+
+        {/* Crisp 3D-Projected Mesh Labels (solid opaque pills over WebGL) */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+          {partLabels.map((lbl) => (
+            <div
+              key={lbl.id}
+              ref={(node) => {
+                labelElsRef.current[lbl.id] = node;
+              }}
+              style={{ opacity: 0, left: 0, top: 0 }}
+              className="pointer-events-none absolute inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0a0a0f]/90 border border-white/20 text-[10px] font-medium text-[#FFFFFF] whitespace-nowrap shadow-md transition-opacity duration-150"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+              {lbl.label}
+            </div>
+          ))}
+        </div>
 
         {loading && !error && (
           <div className="absolute inset-0 bg-[#0A0A0A]/90 flex flex-col items-center justify-center gap-2 text-center p-4">
@@ -795,6 +844,48 @@ export function Cc0ModelViewer({
             <p className="text-[11px] text-[#A1A1AA] max-w-md">{error}</p>
           </div>
         )}
+
+        <ViewportFullscreenHud
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={() => void handleToggleFullscreen()}
+          showFullscreenButton={false}
+          toolsPositionClass="bottom-3 right-3"
+          title="Model Adjustments & Tools"
+          showLabels={showLabels}
+          onToggleLabels={() => setShowLabels((v) => !v)}
+          autoRotate={autoRotate}
+          onToggleAutoRotate={() => setAutoRotate((r) => !r)}
+          wireframe={wireframe}
+          onToggleWireframe={() => setWireframe((w) => !w)}
+          onResetView={handleResetCamera}
+        >
+          <div className="space-y-1">
+            <p className="text-[10px] font-medium uppercase tracking-wider text-zinc-400">Backdrop</p>
+            <div className="grid grid-cols-2 gap-1">
+              {(Object.keys(BG_STYLES) as ViewerBackgroundMode[]).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setBgMode(mode)}
+                  className={`rounded-lg border py-1.5 text-[10px] font-medium ${
+                    bgMode === mode
+                      ? 'border-white/50 bg-white text-black'
+                      : 'border-white/15 bg-white/5 text-zinc-200'
+                  }`}
+                >
+                  {BG_STYLES[mode].label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onQualityChange(quality === 'low' ? 'high' : 'low')}
+            className="w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-[11px] font-medium text-white hover:bg-white/10"
+          >
+            Quality: {quality === 'high' ? 'HIGH' : 'LOW'}
+          </button>
+        </ViewportFullscreenHud>
       </div>
 
       {/* Collapsible Bottom Control Dock (solid surface, zero blur filter over WebGL) */}
@@ -852,6 +943,20 @@ export function Cc0ModelViewer({
             >
               <RotateCw className="w-3 h-3" />
               360° Spin
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowLabels((v) => !v)}
+              aria-pressed={showLabels}
+              className={`px-2 py-1 rounded-md text-[10px] font-medium border inline-flex items-center gap-1 ${
+                showLabels
+                  ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
+                  : 'bg-[#18181B] text-[#D4D4D8] border-[#3F3F46]'
+              }`}
+            >
+              <Tag className="w-3 h-3" />
+              Labels
             </button>
 
             <button

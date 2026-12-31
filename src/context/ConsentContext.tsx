@@ -5,6 +5,10 @@ import {
   readPendingRegistrationConsent,
 } from './LegalContext';
 import {
+  clearPendingDobForServer,
+  readPendingDobForServer,
+} from '../lib/ageEligibility';
+import {
   type ConsentStatus,
   createGuardianInvitation,
   fetchConsentStatus,
@@ -22,6 +26,8 @@ interface ConsentContextValue {
   loading: boolean;
   consentStatus: ConsentStatus | 'UNVERIFIED';
   isBackendRestricted: boolean;
+  isVerifiedAdult: boolean;
+  isVerifiedMinor: boolean;
   latestShareableInviteUrl: string | null;
   cameraModalOpen: boolean;
   openCameraScreeningModal: () => void;
@@ -93,9 +99,6 @@ export const ConsentProvider: React.FC<{ children: React.ReactNode }> = ({ child
         } catch {
           // ignore
         }
-      } else if (!locallyCompleted && !isGuardianPortalUrl()) {
-        // Shared universal post-auth screening trigger (works across Google, Email, Phone OTP, Session Restore, Native OAuth Bridge)
-        setCameraModalOpen(true);
       }
     } catch {
       // Non-blocking fallback when offline or backend unreachable
@@ -116,7 +119,15 @@ export const ConsentProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     void (async () => {
       // Flush pending Date of Birth submitted during registration straight to server-side calculation
-      const pending = readPendingRegistrationConsent();
+      const dedicatedPending = readPendingDobForServer();
+      const legacyPending = readPendingRegistrationConsent();
+      const pending = dedicatedPending || (legacyPending?.dateOfBirth ? {
+        dateOfBirth: legacyPending.dateOfBirth,
+        guardianName: legacyPending.guardianName,
+        guardianEmail: legacyPending.guardianEmail,
+        guardianRelationship: legacyPending.guardianRelationship,
+      } : null);
+
       if (pending?.dateOfBirth) {
         try {
           const result = await submitDateOfBirthEligibility({
@@ -129,7 +140,7 @@ export const ConsentProvider: React.FC<{ children: React.ReactNode }> = ({ child
           } catch {
             // ignore
           }
-          // If the user also provided guardian contact details during minor signup, issue a secure expiring invite
+          // Only minors (<18) ever initiate a guardian invitation; adults (18+) skip straight through
           if (result.isMinor && pending.guardianEmail && pending.guardianName) {
             try {
               const inv = await createGuardianInvitation({
@@ -144,6 +155,7 @@ export const ConsentProvider: React.FC<{ children: React.ReactNode }> = ({ child
               // Student can re-enter guardian details inside Child Safety tab
             }
           }
+          clearPendingDobForServer();
           clearPendingRegistrationConsent();
           return;
         } catch {
@@ -222,13 +234,23 @@ export const ConsentProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [user, refreshConsentStatus],
   );
 
+  const hasEvaluatedBirthYear = Boolean(
+    statusData?.eligibility && statusData.eligibility.birthYear > 0,
+  );
+  const isVerifiedAdult = Boolean(hasEvaluatedBirthYear && !statusData?.eligibility?.isMinor);
+  const isVerifiedMinor = Boolean(hasEvaluatedBirthYear && statusData?.eligibility?.isMinor);
+  // Adults (18+) and unscreened returning accounts are never blocked by parental consent checks.
+  const isBackendRestricted = Boolean(isVerifiedMinor && statusData?.isRestricted);
+
   return (
     <ConsentContext.Provider
       value={{
         statusData,
         loading,
         consentStatus: statusData?.consentStatus || 'UNVERIFIED',
-        isBackendRestricted: Boolean(statusData?.isRestricted),
+        isBackendRestricted,
+        isVerifiedAdult,
+        isVerifiedMinor,
         latestShareableInviteUrl,
         cameraModalOpen,
         openCameraScreeningModal: () => setCameraModalOpen(true),

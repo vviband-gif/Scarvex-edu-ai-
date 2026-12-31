@@ -13,6 +13,8 @@ import {
   EyeOff,
   Layers,
   Loader2,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -30,6 +32,7 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import type { ExtractedMeshInfo, ModelAnalysisResult, SimulationArchetype } from '../../types/masterModelLibrary';
+import { ViewportFullscreenHud } from './ViewportFullscreenHud';
 
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 type LightPreset = 'studio' | 'day' | 'dark';
@@ -90,6 +93,7 @@ export function SmartModelInspector({
   const [simPlaying, setSimPlaying] = useState(true);
   const [simSpeed, setSimSpeed] = useState(1);
   const [preset, setPreset] = useState<LightPreset>('studio');
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const labelRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -667,7 +671,13 @@ export function SmartModelInspector({
       {/* Main Split Stage */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-8 space-y-3">
-          <div className="relative rounded-[12px] overflow-hidden border border-[var(--border)] bg-[#111622] h-[420px]">
+          <div
+            className={`overflow-hidden bg-[#111622] ${
+              isFullscreen
+                ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+                : 'relative rounded-[12px] border border-[var(--border)] h-[420px]'
+            }`}
+          >
             <div ref={hostRef} className="w-full h-full" />
 
             {/* Floating 3D-Projected Part Labels */}
@@ -755,6 +765,17 @@ export function SmartModelInspector({
                 <RotateCcw className="w-3 h-3" />
                 Reset
               </button>
+              <button
+                type="button"
+                onClick={() => setIsFullscreen((f) => !f)}
+                title={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
+                aria-label={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
+                className={`p-1 rounded-[6px] border ${
+                  isFullscreen ? 'bg-white text-black border-white' : 'bg-[#161b22] text-[#e6edf3] border-[#30363d]'
+                }`}
+              >
+                {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
             </div>
 
             {!rawBuffer && !loadingModel && (
@@ -775,6 +796,89 @@ export function SmartModelInspector({
                 {loadingModel ? 'Parsing 3D geometry…' : 'Identifying parts & simulation…'}
               </div>
             )}
+
+            <ViewportFullscreenHud
+              isFullscreen={isFullscreen}
+              onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+              showFullscreenButton={false}
+              toolsPositionClass="bottom-3 right-3"
+              title="Inspector Adjustments & Tools"
+              showLabels={showLabels}
+              onToggleLabels={() => setShowLabels((v) => !v)}
+              autoRotate={autoSpin}
+              onToggleAutoRotate={() => setAutoSpin((s) => !s)}
+              wireframe={wireframe}
+              onToggleWireframe={() => setWireframe((w) => !w)}
+              onResetView={resetCamera}
+            >
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                  <span>Explode Assembly</span>
+                  <span className="font-mono text-white">{Math.round(explode * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={explode}
+                  onChange={(e) => setExplode(Number(e.target.value))}
+                  className="w-full accent-violet-500"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                  <span>Cutaway Slice ({cutAxis.toUpperCase()})</span>
+                  <span className="font-mono text-white">{Math.round(cutOffset * 100)}%</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {(['off', 'x', 'y', 'z'] as const).map((ax) => (
+                    <button
+                      key={ax}
+                      type="button"
+                      onClick={() => setCutAxis(ax)}
+                      className={`rounded-md border py-1 text-[10px] uppercase font-medium ${
+                        cutAxis === ax ? 'border-white/50 bg-white text-black' : 'border-white/15 bg-white/5 text-zinc-200'
+                      }`}
+                    >
+                      {ax}
+                    </button>
+                  ))}
+                </div>
+                {cutAxis !== 'off' && (
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={cutOffset}
+                    onChange={(e) => setCutOffset(Number(e.target.value))}
+                    className="w-full accent-violet-500"
+                  />
+                )}
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(['studio', 'day', 'dark'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => setPreset(p)}
+                    className={`rounded-lg border py-1.5 text-[10px] font-medium capitalize ${
+                      preset === p ? 'border-white/50 bg-white text-black' : 'border-white/15 bg-white/5 text-zinc-200'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setSimPlaying((s) => !s)}
+                className="w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-2 text-[11px] font-medium text-white hover:bg-white/10"
+              >
+                {simPlaying ? 'Pause Motion' : 'Play Motion'}
+              </button>
+            </ViewportFullscreenHud>
           </div>
 
           {/* Interactive Inspection Sliders (Explode, Cutaway, Simulation) */}

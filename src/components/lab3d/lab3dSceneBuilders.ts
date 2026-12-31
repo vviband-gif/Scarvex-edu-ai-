@@ -170,34 +170,82 @@ function makeOpticalBenchTexture(): THREE.CanvasTexture {
 function makeSpurGearMesh(teeth: number, radius: number, thickness: number, color: number): THREE.Group {
   const group = new THREE.Group();
   const safeColor = color === 0x808080 ? 0xbec8d6 : color;
-  const metalMat = new THREE.MeshStandardMaterial({
+  const metalMat = new THREE.MeshPhysicalMaterial({
     color: safeColor,
     roughness: 0.22,
     metalness: 0.88,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.24,
   });
   const hubMat = new THREE.MeshStandardMaterial({
     color: 0xc99650,
-    roughness: 0.28,
-    metalness: 0.88,
+    roughness: 0.24,
+    metalness: 0.9,
   });
-  const disk = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, thickness, 36), metalMat);
-  disk.rotation.x = Math.PI / 2;
-  group.add(disk);
+  const steelMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.16,
+    metalness: 0.94,
+  });
 
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.34, radius * 0.34, thickness * 1.48, 24), hubMat);
-  hub.rotation.x = Math.PI / 2;
-  group.add(hub);
-
-  const toothW = (2 * Math.PI * radius) / (teeth * 2.1);
+  // True beveled involute-style extruded gear tooth profile
+  const shape = new THREE.Shape();
   const toothH = Math.min(0.24, radius * 0.22);
-  const toothGeo = new THREE.BoxGeometry(toothW, toothH, thickness * 0.94);
+  const rRoot = Math.max(0.18, radius - toothH * 0.34);
+  const rTip = radius + toothH * 0.72;
+  const step = (Math.PI * 2) / Math.max(6, teeth);
   for (let i = 0; i < teeth; i++) {
-    const ang = (i / teeth) * Math.PI * 2;
-    const t = new THREE.Mesh(toothGeo, metalMat);
-    t.position.set(Math.cos(ang) * (radius + toothH * 0.42), Math.sin(ang) * (radius + toothH * 0.42), 0);
-    t.rotation.z = ang - Math.PI / 2;
-    group.add(t);
+    const a0 = i * step;
+    const a1 = a0 + step * 0.18;
+    const a2 = a0 + step * 0.3;
+    const a3 = a0 + step * 0.52;
+    const a4 = a0 + step * 0.64;
+    if (i === 0) shape.moveTo(Math.cos(a0) * rRoot, Math.sin(a0) * rRoot);
+    else shape.lineTo(Math.cos(a0) * rRoot, Math.sin(a0) * rRoot);
+    shape.lineTo(Math.cos(a1) * rRoot, Math.sin(a1) * rRoot);
+    shape.lineTo(Math.cos(a2) * rTip, Math.sin(a2) * rTip);
+    shape.lineTo(Math.cos(a3) * rTip, Math.sin(a3) * rTip);
+    shape.lineTo(Math.cos(a4) * rRoot, Math.sin(a4) * rRoot);
   }
+  shape.closePath();
+
+  const bore = new THREE.Path();
+  bore.absarc(0, 0, Math.max(0.08, radius * 0.18), 0, Math.PI * 2, true);
+  shape.holes.push(bore);
+
+  if (radius > 0.72) {
+    const spokes = 5;
+    for (let s = 0; s < spokes; s++) {
+      const sa0 = (s / spokes) * Math.PI * 2 + 0.18;
+      const sa1 = ((s + 1) / spokes) * Math.PI * 2 - 0.18;
+      const hole = new THREE.Path();
+      hole.absarc(0, 0, radius * 0.68, sa0, sa1, false);
+      hole.absarc(0, 0, radius * 0.38, sa1, sa0, true);
+      hole.closePath();
+      shape.holes.push(hole);
+    }
+  }
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelThickness: Math.min(0.03, thickness * 0.08),
+    bevelSize: Math.min(0.025, radius * 0.022),
+    bevelSegments: 2,
+    curveSegments: 10,
+  });
+  geo.center();
+  const body = new THREE.Mesh(geo, metalMat);
+  group.add(body);
+
+  // Brass keyed hub + steel shaft + retaining ring
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.3, radius * 0.3, thickness * 1.48, 24), hubMat);
+  hub.rotation.x = Math.PI / 2;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.16, radius * 0.16, thickness * 2.1, 18), steelMat);
+  shaft.rotation.x = Math.PI / 2;
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.24, Math.min(0.026, radius * 0.03), 8, 24), steelMat);
+  collar.position.z = thickness * 0.78;
+  group.add(hub, shaft, collar);
   return group;
 }
 
@@ -237,7 +285,7 @@ export function buildLab3DScene(
     disposeObject3D(root);
   };
 
-  // Helper reusable anodized optical breadboard platform
+  // Helper reusable anodized optical breadboard platform with isolator feet & corner bolts
   const addLabPlatform = (w = 10, d = 6, y = -0.16) => {
     const benchTex = makeOpticalBenchTexture();
     disposableTextures.push(benchTex);
@@ -253,12 +301,32 @@ export function buildLab3DScene(
     plat.position.y = y;
     plat.receiveShadow = !isSoftwareGl;
     root.add(plat);
-    const trim = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.1, 0.06, d + 0.1),
-      new THREE.MeshStandardMaterial({ color: 0x4b5568, roughness: 0.26, metalness: 0.85 }),
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x4b5568, roughness: 0.26, metalness: 0.85 });
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.06, d + 0.14), trimMat);
+    trim.position.y = y + 0.135;
+    const lowerSkirt = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.08, 0.06, d + 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x222936, roughness: 0.52, metalness: 0.65 }),
     );
-    trim.position.y = y + 0.14;
-    root.add(trim);
+    lowerSkirt.position.y = y - 0.15;
+    root.add(trim, lowerSkirt);
+
+    // 4 machined rubber vibration-isolator feet + top corner hex bolts
+    const footGeo = new THREE.CylinderGeometry(0.28, 0.34, 0.18, 16);
+    const footMat = new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.88, metalness: 0.08 });
+    const boltGeo = new THREE.CylinderGeometry(0.085, 0.085, 0.05, 6);
+    const boltMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.18, metalness: 0.92 });
+    const ox = w * 0.5 - 0.42;
+    const oz = d * 0.5 - 0.42;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const foot = new THREE.Mesh(footGeo, footMat);
+        foot.position.set(sx * ox, y - 0.26, sz * oz);
+        const bolt = new THREE.Mesh(boltGeo, boltMat);
+        bolt.position.set(sx * (ox + 0.14), y + 0.175, sz * (oz + 0.14));
+        root.add(foot, bolt);
+      }
+    }
   };
 
   // ---------------- 1. PHYSICS: PROJECTILE ----------------
@@ -1275,24 +1343,54 @@ export function buildLab3DScene(
     const fatMat = new THREE.MeshStandardMaterial({ color: 0xd1a75d, roughness: 0.68, metalness: 0.02 });
     const coronaryMat = new THREE.MeshStandardMaterial({ color: 0xe03a4c, roughness: 0.3, metalness: 0.08 });
 
-    const leftVent = new THREE.Mesh(new THREE.SphereGeometry(0.92, 32, 28), muscleMat);
-    leftVent.scale.set(0.84, 1.32, 0.8);
+    // Organic surface displacement helper for realistic myocardial contours
+    const sculptChamber = (geo: THREE.BufferGeometry, freq: number, amp: number, seed: number) => {
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const n = Math.sin(x * freq + seed) * Math.cos(y * freq - seed * 0.6) * Math.sin(z * freq + seed * 0.3);
+        const n2 = Math.cos(x * freq * 2.1 - seed) * Math.sin(y * freq * 1.9 + z * freq * 2.2);
+        const s = 1 + (n * 0.65 + n2 * 0.35) * amp;
+        pos.setXYZ(i, x * s, y * s, z * s);
+      }
+      pos.needsUpdate = true;
+      geo.computeVertexNormals();
+    };
+
+    const lvGeo = new THREE.SphereGeometry(0.92, 36, 30);
+    lvGeo.scale(0.84, 1.32, 0.8);
+    sculptChamber(lvGeo, 3.1, 0.055, 1.2);
+    const leftVent = new THREE.Mesh(lvGeo, muscleMat);
     leftVent.position.set(0.36, -0.28, -0.04);
     leftVent.rotation.z = 0.22;
     tagInspectable(leftVent, 'left_ventricle', 'Left Ventricle', 'Systemic Chamber', 'Thick myocardium pumping oxygenated blood into the aorta.', clickables);
 
-    const rightVent = new THREE.Mesh(new THREE.SphereGeometry(0.8, 28, 24), rightMat);
-    rightVent.scale.set(0.84, 1.18, 0.76);
+    const rvGeo = new THREE.SphereGeometry(0.8, 32, 28);
+    rvGeo.scale(0.84, 1.18, 0.76);
+    sculptChamber(rvGeo, 3.4, 0.052, 4.1);
+    const rightVent = new THREE.Mesh(rvGeo, rightMat);
     rightVent.position.set(-0.36, -0.18, 0.2);
     rightVent.rotation.z = -0.18;
     tagInspectable(rightVent, 'right_ventricle', 'Right Ventricle', 'Pulmonary Chamber', 'Pumps deoxygenated blood to the lungs.', clickables);
 
-    const leftAtrium = new THREE.Mesh(new THREE.SphereGeometry(0.5, 22, 20), muscleMat);
+    const laGeo = new THREE.SphereGeometry(0.5, 26, 22);
+    sculptChamber(laGeo, 4.2, 0.06, 2.3);
+    const leftAtrium = new THREE.Mesh(laGeo, muscleMat);
     leftAtrium.position.set(0.54, 0.68, -0.22);
+    const laAur = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.44, 14), muscleMat);
+    laAur.position.set(0.24, -0.12, 0.34);
+    laAur.rotation.set(0.7, 0, -0.85);
+    leftAtrium.add(laAur);
     tagInspectable(leftAtrium, 'left_atrium', 'Left Atrium', 'Pulmonary Return', 'Receives oxygenated blood from the four pulmonary veins.', clickables);
 
-    const rightAtrium = new THREE.Mesh(new THREE.SphereGeometry(0.54, 22, 20), rightMat);
+    const raGeo = new THREE.SphereGeometry(0.54, 26, 22);
+    sculptChamber(raGeo, 4.0, 0.06, 6.8);
+    const rightAtrium = new THREE.Mesh(raGeo, rightMat);
     rightAtrium.position.set(-0.62, 0.62, 0.06);
+    const raAur = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.46, 14), rightMat);
+    raAur.position.set(0.16, -0.06, 0.38);
+    raAur.rotation.set(0.65, 0, 0.9);
+    rightAtrium.add(raAur);
     tagInspectable(rightAtrium, 'right_atrium', 'Right Atrium', 'Venous Receiver', 'Collects deoxygenated blood from superior & inferior vena cava.', clickables);
 
     const aortaCurve = new THREE.CatmullRomCurve3([
@@ -1300,20 +1398,23 @@ export function buildLab3DScene(
       new THREE.Vector3(0.16, 1.48, 0.04),
       new THREE.Vector3(-0.08, 1.72, -0.16),
       new THREE.Vector3(-0.3, 1.25, -0.52),
-      new THREE.Vector3(-0.28, -0.45, -0.58),
+      new THREE.Vector3(-0.28, -0.65, -0.58),
     ]);
-    const aorta = new THREE.Mesh(new THREE.TubeGeometry(aortaCurve, 36, 0.22, 16, false), arteryMat);
+    const aorta = new THREE.Mesh(new THREE.TubeGeometry(aortaCurve, 44, 0.22, 18, false), arteryMat);
     tagInspectable(aorta, 'aorta', 'Aortic Arch', 'Primary Systemic Artery', 'Distributes oxygen-rich arterial blood throughout the body.', clickables);
 
-    // 3 superior aortic branches
-    for (const [bx, bz, r] of [[0.08, -0.02, 0.08], [-0.06, -0.14, 0.065], [-0.2, -0.26, 0.06]] as const) {
-      const br = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, 0.52, 12), arteryMat);
-      br.position.set(bx, 1.88, bz);
-      heartGroup.add(br);
+    // 3 superior aortic branches with flared ostia
+    for (const [bx, bz, r, tilt] of [[0.08, -0.02, 0.08, -0.08], [-0.06, -0.14, 0.065, 0.02], [-0.2, -0.26, 0.06, 0.14]] as const) {
+      const br = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.88, r * 1.15, 0.56, 14), arteryMat);
+      br.position.set(bx, 1.9, bz);
+      br.rotation.z = tilt;
+      aorta.add(br);
     }
 
-    const venaCava = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 1.4, 16), veinMat);
+    const venaCava = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.19, 1.42, 18), veinMat);
     venaCava.position.set(-0.78, 1.32, -0.08);
+    const ivc = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.17, 0.72, 16), veinMat);
+    ivc.position.set(-0.72, -0.52, -0.26);
     tagInspectable(venaCava, 'vena_cava', 'Superior Vena Cava', 'Venous Return', 'Brings deoxygenated blood from upper body into right atrium.', clickables);
 
     const pulmCurve = new THREE.CatmullRomCurve3([
@@ -1321,19 +1422,38 @@ export function buildLab3DScene(
       new THREE.Vector3(-0.02, 1.04, 0.42),
       new THREE.Vector3(0.12, 1.18, 0.14),
     ]);
-    const pulmArtery = new THREE.Mesh(new THREE.TubeGeometry(pulmCurve, 22, 0.17, 14, false), veinMat);
+    const pulmArtery = new THREE.Mesh(new THREE.TubeGeometry(pulmCurve, 26, 0.17, 16, false), veinMat);
+    const pulmL = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.72, 14), veinMat);
+    pulmL.position.set(0.45, 1.18, 0.14);
+    pulmL.rotation.z = -Math.PI / 2 + 0.12;
+    const pulmR = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.68, 14), veinMat);
+    pulmR.position.set(-0.22, 1.18, 0.1);
+    pulmR.rotation.z = Math.PI / 2 - 0.12;
     tagInspectable(pulmArtery, 'pulmonary_trunk', 'Pulmonary Trunk', 'Pulmonary Artery', 'Carries deoxygenated blood from right ventricle to both lungs.', clickables);
 
     const ladCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.12, 0.56, 0.4),
       new THREE.Vector3(0.06, 0.22, 0.72),
       new THREE.Vector3(0.16, -0.22, 0.68),
-      new THREE.Vector3(0.32, -0.82, 0.36),
+      new THREE.Vector3(0.32, -0.92, 0.36),
     ]);
-    const lad = new THREE.Mesh(new THREE.TubeGeometry(ladCurve, 24, 0.036, 8, false), coronaryMat);
-    const ladFat = new THREE.Mesh(new THREE.TubeGeometry(ladCurve, 18, 0.072, 8, false), fatMat);
+    const diagCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.1, 0.1, 0.72),
+      new THREE.Vector3(0.48, -0.18, 0.62),
+      new THREE.Vector3(0.68, -0.52, 0.4),
+    ]);
+    const rcaCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.14, 0.44, 0.52),
+      new THREE.Vector3(-0.52, 0.28, 0.64),
+      new THREE.Vector3(-0.74, -0.12, 0.5),
+      new THREE.Vector3(-0.5, -0.62, 0.38),
+    ]);
+    const lad = new THREE.Mesh(new THREE.TubeGeometry(ladCurve, 28, 0.036, 10, false), coronaryMat);
+    const diag = new THREE.Mesh(new THREE.TubeGeometry(diagCurve, 18, 0.024, 8, false), coronaryMat);
+    const rca = new THREE.Mesh(new THREE.TubeGeometry(rcaCurve, 22, 0.028, 8, false), coronaryMat);
+    const ladFat = new THREE.Mesh(new THREE.TubeGeometry(ladCurve, 20, 0.072, 10, false), fatMat);
 
-    heartGroup.add(leftVent, rightVent, leftAtrium, rightAtrium, aorta, venaCava, pulmArtery, lad, ladFat);
+    heartGroup.add(leftVent, rightVent, leftAtrium, rightAtrium, aorta, venaCava, ivc, pulmArtery, pulmL, pulmR, lad, diag, rca, ladFat);
 
     return {
       root,
@@ -2305,34 +2425,85 @@ export function buildLab3DScene(
 
   // ---------------- 28. ENGINEERING: WARREN TRUSS BRIDGE ----------------
   if (family === 'engineering_truss_bridge') {
-    const leftPier = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.2, 2.4), new THREE.MeshStandardMaterial({ color: 0x303030, roughness: 0.75 }));
-    leftPier.position.set(-4.6, 1.1, 0);
-    const rightPier = leftPier.clone();
-    rightPier.position.x = 4.6;
-    root.add(leftPier, rightPier);
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.82, metalness: 0.08 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35, metalness: 0.82 });
+    [-4.6, 4.6].forEach((px) => {
+      const pier = new THREE.Group();
+      pier.position.set(px, 0, 0);
+      const footing = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.38, 2.9), concreteMat);
+      footing.position.y = 0.19;
+      const column = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.72, 2.35), concreteMat);
+      column.position.y = 1.18;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.22, 2.6), concreteMat);
+      cap.position.y = 2.04;
+      pier.add(footing, column, cap);
+      // Twin steel expansion bearing shoes
+      [-0.86, 0.86].forEach((sz) => {
+        const shoe = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.18, 12), shoeMat);
+        shoe.position.set(0, 2.2, sz);
+        pier.add(shoe);
+      });
+      root.add(pier);
+    });
 
     const trussGroup = new THREE.Group();
     trussGroup.position.y = 2.2;
-    const beamMat = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.35, metalness: 0.65 });
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.22, 1.9), beamMat);
+    const beamMat = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.34, metalness: 0.72 });
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(9.4, 0.22, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.68, metalness: 0.22 }),
+    );
     trussGroup.add(deck);
 
-    for (let zSide of [-0.88, 0.88]) {
-      const topChord = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.14, 0.14), beamMat);
-      topChord.position.set(0, 1.45, zSide);
-      trussGroup.add(topChord);
-      for (let i = -3; i <= 3; i++) {
-        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.65, 0.12), beamMat);
-        strut.position.set(i * 1.2, 0.72, zSide);
-        strut.rotation.z = i % 2 === 0 ? 0.36 : -0.36;
-        trussGroup.add(strut);
+    // Side safety guardrails & transverse floor beams
+    for (const zSide of [-0.96, 0.96]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.06, 0.06), shoeMat);
+      rail.position.set(0, 0.42, zSide);
+      trussGroup.add(rail);
+    }
+    for (let i = -3; i <= 3; i++) {
+      const crossBeam = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 2.12), beamMat);
+      crossBeam.position.set(i * 1.2, -0.14, 0);
+      trussGroup.add(crossBeam);
+      // Overhead portal cross-bracing tie
+      if (Math.abs(i) <= 2) {
+        const topTie = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.88), beamMat);
+        topTie.position.set(i * 1.2, 1.48, 0);
+        trussGroup.add(topTie);
       }
     }
-    const loadWeight = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 0.8, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.35, metalness: 0.55 }),
+
+    const gussetGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.18, 6);
+    gussetGeo.rotateX(Math.PI / 2);
+    for (const zSide of [-0.9, 0.9]) {
+      const topChord = new THREE.Mesh(new THREE.BoxGeometry(7.6, 0.15, 0.16), beamMat);
+      topChord.position.set(0, 1.48, zSide);
+      trussGroup.add(topChord);
+      const botChord = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 0.16), beamMat);
+      botChord.position.set(0, 0.12, zSide);
+      trussGroup.add(botChord);
+      for (let i = -3; i <= 3; i++) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.66, 0.12), beamMat);
+        strut.position.set(i * 1.2, 0.76, zSide);
+        strut.rotation.z = i % 2 === 0 ? 0.36 : -0.36;
+        const gusTop = new THREE.Mesh(gussetGeo, shoeMat);
+        gusTop.position.set(i * 1.2, 1.48, zSide);
+        const gusBot = new THREE.Mesh(gussetGeo, shoeMat);
+        gusBot.position.set(i * 1.2, 0.12, zSide);
+        trussGroup.add(strut, gusTop, gusBot);
+      }
+    }
+
+    // Calibrated steel test mass with lifting eye shackle
+    const loadWeight = new THREE.Group();
+    loadWeight.position.set(0, 0.56, 0);
+    const weightBody = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.78, 1.18),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.38, metalness: 0.45 }),
     );
-    loadWeight.position.set(0, 0.55, 0);
+    const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.036, 10, 20), shoeMat);
+    shackle.position.y = 0.46;
+    loadWeight.add(weightBody, shackle);
     trussGroup.add(loadWeight);
     root.add(trussGroup);
     tagInspectable(trussGroup, 'truss_deck', 'Warren Truss Span', 'Load-Bearing Structure', 'Color shifts Green → Amber → Red as structural safety factor drops.', clickables);
@@ -2347,10 +2518,10 @@ export function buildLab3DScene(
         const E = params.materialModulus ?? 200;
         const stress = (F * L) / 14;
         const sf = 250 / Math.max(1, stress);
-        const defl = Math.min(0.65, (F * L * 0.00018) * (200 / E));
+        const defl = Math.min(0.65, F * L * 0.00018 * (200 / E));
         trussGroup.position.y = 2.2 - defl;
         loadWeight.scale.setScalar(0.75 + (F / 200) * 0.65);
-        beamMat.color.setHex(sf < 1.5 ? 0x808080 : sf < 2.2 ? 0x808080 : 0x808080);
+        beamMat.color.setHex(sf < 1.5 ? 0xef4444 : sf < 2.2 ? 0xf59e0b : 0x10b981);
       },
       dispose: cleanup,
     };
@@ -2407,38 +2578,94 @@ export function buildLab3DScene(
   // ---------------- 30. ENGINEERING: WIND TURBINE ----------------
   if (family === 'engineering_wind_turbine') {
     addLabPlatform(8, 6);
-    const tower = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18, 0.35, 4.4, 18),
-      new THREE.MeshStandardMaterial({ color: 0xd0d0d0, roughness: 0.35, metalness: 0.4 }),
+    const whitePaint = new THREE.MeshPhysicalMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.14, clearcoat: 0.5 });
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.72 });
+    const accentRed = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.35, metalness: 0.15 });
+
+    // Concrete flared foundation pad with anchor bolts
+    const pad = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.86, 1.02, 0.28, 24),
+      new THREE.MeshStandardMaterial({ color: 0x6b7280, roughness: 0.85, metalness: 0.05 }),
     );
-    tower.position.y = 2.2;
-    const nacelle = new THREE.Mesh(
-      new THREE.BoxGeometry(0.6, 0.52, 1.35),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.3 }),
+    pad.position.y = 0.14;
+    const flange = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.12, 24), darkMetal);
+    flange.position.y = 0.32;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.12, 6), darkMetal);
+      bolt.position.set(Math.cos(a) * 0.45, 0.39, Math.sin(a) * 0.45);
+      root.add(bolt);
+    }
+
+    // Tapered tubular steel tower + maintenance door + yaw ring + aviation band
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.36, 4.18, 28), whitePaint);
+    tower.position.y = 2.42;
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.58, 0.14), darkMetal);
+    door.position.set(0, 0.72, 0.32);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.255, 0.22, 28), accentRed);
+    band.position.y = 3.2;
+    const yawRing = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.22, 0.18, 24), darkMetal);
+    yawRing.position.y = 4.44;
+    root.add(pad, flange, tower, door, band, yawRing);
+
+    // Sculpted fiberglass nacelle with rear cooling louver fins & anemometer mast
+    const nacelle = new THREE.Group();
+    nacelle.position.set(0, 4.62, -0.22);
+    const nacBody = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.88, 10, 20), whitePaint);
+    nacBody.rotation.x = Math.PI / 2;
+    const radBox = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.4), darkMetal);
+    radBox.position.set(0, 0.24, -0.35);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.44, 8), darkMetal);
+    mast.position.set(0.12, 0.48, -0.45);
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.045, 10, 10),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.9 }),
     );
-    nacelle.position.set(0, 4.45, -0.2);
-    root.add(tower, nacelle);
+    beacon.position.set(0.12, 0.72, -0.45);
+    nacelle.add(nacBody, radBox, mast, beacon);
+    root.add(nacelle);
 
     const hub = new THREE.Group();
-    hub.position.set(0, 4.45, 0.55);
-    const nose = new THREE.Mesh(
-      new THREE.ConeGeometry(0.28, 0.65, 16),
-      new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.25, metalness: 0.35 }),
-    );
-    nose.rotation.x = Math.PI / 2;
-    nose.position.z = 0.22;
-    hub.add(nose);
+    hub.position.set(0, 4.62, 0.56);
+    // Lathe-turned aerodynamic spinner nose cone
+    const nosePts = [
+      new THREE.Vector2(0.0, 0.62),
+      new THREE.Vector2(0.11, 0.52),
+      new THREE.Vector2(0.22, 0.34),
+      new THREE.Vector2(0.29, 0.14),
+      new THREE.Vector2(0.3, 0.0),
+    ];
+    const noseGeo = new THREE.LatheGeometry(nosePts, 28);
+    noseGeo.rotateX(Math.PI / 2);
+    hub.add(new THREE.Mesh(noseGeo, accentRed));
+
+    // Extruded tapered airfoil blade profile
+    const bladeShape = new THREE.Shape();
+    bladeShape.moveTo(-0.08, 0.0);
+    bladeShape.quadraticCurveTo(-0.19, 0.7, -0.1, 2.28);
+    bladeShape.lineTo(0.0, 2.38);
+    bladeShape.lineTo(0.05, 2.28);
+    bladeShape.quadraticCurveTo(0.11, 0.7, 0.08, 0.0);
+    bladeShape.closePath();
+    const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+      depth: 0.055,
+      bevelEnabled: true,
+      bevelThickness: 0.015,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+    });
+    bladeGeo.center();
+    bladeGeo.translate(0, 1.15, 0);
 
     const blades: THREE.Mesh[] = [];
     for (let i = 0; i < 3; i++) {
       const arm = new THREE.Group();
       arm.rotation.z = (i * Math.PI * 2) / 3;
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 2.35, 0.06),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.2 }),
-      );
-      blade.position.y = 1.25;
-      arm.add(blade);
+      const rootCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.18, 16), darkMetal);
+      rootCollar.position.y = 0.22;
+      const blade = new THREE.Mesh(bladeGeo, whitePaint);
+      blade.position.y = 0.26;
+      arm.add(rootCollar, blade);
       hub.add(arm);
       blades.push(blade);
     }
@@ -2456,8 +2683,8 @@ export function buildLab3DScene(
         hub.rotation.z = -simTime * (v * 0.42);
         const bladeSc = 0.65 + (R / 60) * 0.7;
         blades.forEach((b) => {
-          b.scale.y = bladeSc;
-          b.position.y = 1.18 * bladeSc;
+          b.scale.set(1, bladeSc, 1);
+          b.position.y = 0.26;
           b.rotation.y = pitch;
         });
       },

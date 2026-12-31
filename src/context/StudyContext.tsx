@@ -1290,10 +1290,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
               handleFirestoreError(err, OperationType.CREATE, `users/${uid}`);
             }
             await syncLeaderboard(loadedProfile, true, {});
-          } else {
-            setSyncNotice(
-              'Verify your email address to enable cloud sync. Your study workspace is saved locally in the meantime.',
-            );
           }
         } else {
           const data = userSnap.data();
@@ -2269,13 +2265,13 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
           }
         }
         await loadAllFromCloud(user, false);
-        setSyncNotice(
-          !canWrite
-            ? 'Verify your email address to enable cloud sync. Changes remain saved locally.'
-            : synced > 0
+        if (canWrite) {
+          setSyncNotice(
+            synced > 0
               ? `Online Mode restored — synced ${synced} offline ${synced === 1 ? 'change' : 'changes'}.`
               : 'Online Mode restored — cloud workspace synced.',
-        );
+          );
+        }
       }
     },
     [activeUid, profile, user, isGuest, flushOfflineSyncQueue, loadAllFromCloud],
@@ -4363,7 +4359,6 @@ export function StudyProvider({ children }: { children: React.ReactNode }) {
       setOfflineModeFlag(user.uid, false);
     }
     if (!user.emailVerified && !user.phoneNumber) {
-      setSyncNotice('Verify your email address first to unlock cloud sync. Your progress is safely stored locally.');
       return;
     }
     const synced = await flushOfflineSyncQueue(user, false);

@@ -28,7 +28,6 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { useStudy } from '../context/StudyContext';
 import { useLegal } from '../context/LegalContext';
-import { AiDisclaimerNotice } from './AiDisclaimerNotice';
 import { ErrorStateCard } from './PremiumUiPrimitives';
 import { RecordedVoiceNote, VoiceTutorStage } from './VoiceTutorStage';
 import {
@@ -1591,60 +1590,37 @@ export function AssistantView({
     URL.revokeObjectURL(url);
   };
 
-  const { isChildAccountRestricted, openLegalModal } = useLegal();
+  const { openLegalModal } = useLegal();
 
-  if (isChildAccountRestricted) {
-    return (
-      <div className="mx-auto max-w-2xl rounded-2xl border border-[#292929] bg-[#111111] p-6 text-white space-y-4">
-        <div className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#D0D0D0]">
-            Child & Student Safety Protection Active
-          </p>
-          <h2 className="text-lg font-semibold">
-            Verifiable Parent or Legal Guardian Consent Required
-          </h2>
-          <p className="text-xs leading-relaxed text-[#D0D0D0]">
-            Under India’s Digital Personal Data Protection Act, 2023, students under 18 require
-            verifiable parent or legal guardian consent before AI Tutor sessions are enabled. Open
-            the <strong>Legal & Privacy Center → Child & Student Safety</strong> tab to complete
-            guardian verification.
-          </p>
-        </div>
-        <AiDisclaimerNotice />
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => openLegalModal('child_safety')}
-            className="rounded-lg bg-[#FFFFFF] px-4 py-2 text-xs font-semibold text-[#000000] hover:bg-[#E4E4E7]"
-          >
-            Read Child & Student Safety Policy
-          </button>
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    const onBackRequest = (e: Event) => {
+      if (showHistory) {
+        e.preventDefault();
+        setShowHistory(false);
+      } else if (showMobileControls) {
+        e.preventDefault();
+        setShowMobileControls(false);
+      }
+    };
+    window.addEventListener('scarvex:back-request', onBackRequest);
+    return () => window.removeEventListener('scarvex:back-request', onBackRequest);
+  }, [showHistory, showMobileControls]);
 
   return (
-    <div
-      className={
-        viewport === 'mobile'
-          ? 'h-full min-h-0 flex flex-col gap-2 overflow-hidden'
-          : 'space-y-3.5'
-      }
-    >
-      <AiDisclaimerNotice compact={viewport === 'mobile'} className="shrink-0" />
-      {/* Mode Switcher Bar — 7 Switchable Modes + Lightning/Deep Speed Toggle */}
-      <div className="shrink-0 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#111111] border border-[#292929] overflow-x-auto no-scrollbar max-w-full">
+    <div className="relative h-full min-h-0 w-full flex flex-col overflow-hidden bg-[var(--bg)] text-[var(--text)]">
+      {/* Single Sleek Compact Top Bar */}
+      <header className="shrink-0 flex items-center gap-2 px-2.5 sm:px-4 h-12 border-b border-[var(--border)] bg-[var(--bg)]">
+        {/* Scrollable Mode Tabs */}
+        <div className="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar">
           {MODES.map((m) => (
             <button
               key={m.id}
               type="button"
               onClick={() => setMode(m.id)}
-              className={`min-h-[34px] sm:min-h-[36px] px-2.5 sm:px-3 rounded-xl text-xs font-medium whitespace-nowrap shrink-0 transition-all active:scale-[0.97] ${
+              className={`h-8 px-2.5 sm:px-3 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors active:scale-[0.97] ${
                 mode === m.id
-                  ? 'bg-[#FFFFFF] text-[#000000] font-semibold'
-                  : 'text-[#A1A1AA] hover:text-[#FFFFFF] hover:bg-[#181818]'
+                  ? 'bg-[var(--text)] text-[var(--bg)] font-semibold'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text)] hover:bg-[var(--surface)]'
               }`}
             >
               {viewport === 'mobile' ? m.short : m.label}
@@ -1652,7 +1628,8 @@ export function AssistantView({
           ))}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        {/* Compact Right Action Controls */}
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setSpeedMode((s) => (s === 'lightning' ? 'deep' : 'lightning'))}
@@ -1661,14 +1638,15 @@ export function AssistantView({
                 ? 'Lightning Mode (Sub-second responses). Tap for Deep Reasoning.'
                 : 'Deep Reasoning Mode. Tap for Lightning Mode.'
             }
-            className={`min-h-[36px] sm:min-h-[38px] px-2.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors active:scale-[0.97] ${
+            aria-label={speedMode === 'lightning' ? 'Switch to Deep mode' : 'Switch to Lightning mode'}
+            className={`h-8 px-2 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
               speedMode === 'lightning'
-                ? 'bg-[#181818] border-[#52525B] text-[#FFFFFF]'
-                : 'bg-[#111111] border-[#292929] text-[#A1A1AA] hover:text-[#FFFFFF]'
+                ? 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)]'
+                : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}
           >
             <Zap className="w-3.5 h-3.5" />
-            {speedMode === 'lightning' ? 'Lightning' : 'Deep'}
+            {viewport !== 'mobile' && (speedMode === 'lightning' ? 'Fast' : 'Deep')}
           </button>
 
           {messages.length > 0 && (
@@ -1677,99 +1655,102 @@ export function AssistantView({
               onClick={handleExportChatMarkdown}
               title="Export conversation as Markdown"
               aria-label="Export conversation as Markdown"
-              className="min-h-[36px] sm:min-h-[38px] px-2.5 rounded-xl bg-[#111111] border border-[#292929] hover:border-[#52525B] text-xs text-[#A1A1AA] hover:text-[#FFFFFF] inline-flex items-center gap-1 whitespace-nowrap transition-colors active:scale-[0.97]"
+              className="h-8 w-8 rounded-lg border border-[var(--border)] hover:border-[var(--border-strong)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)] inline-flex items-center justify-center transition-colors"
             >
               <Download className="w-3.5 h-3.5" />
-              {viewport !== 'mobile' && <span>Export</span>}
             </button>
           )}
 
-          {viewport === 'mobile' && (
-            <button
-              type="button"
-              onClick={() => setShowMobileControls((v) => !v)}
-              aria-label="Tutor settings"
-              className={`min-h-[36px] min-w-[36px] px-2 rounded-xl border text-xs inline-flex items-center justify-center ${
-                showMobileControls
-                  ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                  : 'bg-[#181818] border-[#292929] text-[#FFFFFF]'
-              }`}
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => setShowMobileControls((v) => !v)}
+            title="Level, language & PDF settings"
+            aria-label="Tutor settings"
+            className={`h-8 w-8 rounded-lg border inline-flex items-center justify-center transition-colors ${
+              showMobileControls || attachedPdf
+                ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
 
           <button
             type="button"
             onClick={() => setShowHistory((v) => !v)}
-            className={`min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-xl border text-xs inline-flex items-center gap-1.5 whitespace-nowrap transition-colors active:scale-[0.97] ${
+            title="Conversation history"
+            aria-label="Conversation history"
+            className={`h-8 px-2 rounded-lg border text-[11px] inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
               showHistory
-                ? 'bg-[#181818] border-[#52525B] text-[#FFFFFF]'
-                : 'bg-[#111111] border-[#292929] hover:border-[#52525B] text-[#A1A1AA] hover:text-[#FFFFFF]'
+                ? 'bg-[var(--surface)] border-[var(--border-strong)] text-[var(--text)]'
+                : 'border-[var(--border)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}
           >
             <History className="w-3.5 h-3.5" />
-            {viewport === 'mobile' ? chats.length : `History (${chats.length})`}
+            <span className="tabular-nums">{chats.length}</span>
           </button>
+
           <button
             type="button"
             onClick={handleNewChat}
-            className="min-h-[36px] sm:min-h-[38px] px-2.5 sm:px-3 rounded-xl bg-[#FFFFFF] hover:bg-[#E4E4E7] active:scale-[0.97] text-xs font-semibold text-[#000000] inline-flex items-center gap-1 whitespace-nowrap transition-all"
+            title="New chat"
+            aria-label="New chat"
+            className="h-8 px-2.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors active:scale-[0.97]"
           >
             <Plus className="w-3.5 h-3.5" />
-            {viewport === 'mobile' ? 'New' : 'New Chat'}
+            {viewport !== 'mobile' && 'New'}
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Controls Strip: Always visible on Desktop/Tablet, collapsible on Mobile so zero height wasted */}
-      {(viewport !== 'mobile' || showMobileControls) && (
-        <div className="shrink-0 grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-xl bg-[#181818] border border-[#292929] hover:border-[#52525B] transition-colors">
-            <GraduationCap className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-            <label className="text-[11px] font-mono uppercase tracking-wider text-[#71717A] whitespace-nowrap">Level</label>
+      {/* Collapsible Controls Strip (Level / Language / PDF) — Keeps chat 100% open by default */}
+      {showMobileControls && (
+        <div className="shrink-0 px-3 sm:px-4 py-2 border-b border-[var(--border)] bg-[var(--surface)] grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+            <GraduationCap className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+            <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-dim)] whitespace-nowrap">Level</label>
             <select
               value={studentClass}
               onChange={(e) => setStudentClass(e.target.value)}
-              className="flex-1 bg-transparent text-xs font-medium text-[#FFFFFF] focus:outline-none truncate"
+              className="flex-1 min-w-0 bg-transparent text-xs font-medium text-[var(--text)] focus:outline-none truncate"
             >
               {CLASS_LEVELS.map((lvl) => (
-                <option key={lvl} value={lvl} className="bg-[#181818] text-[#FFFFFF]">
+                <option key={lvl} value={lvl} className="bg-[var(--card)] text-[var(--text)]">
                   {lvl}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-xl bg-[#181818] border border-[#292929] hover:border-[#52525B] transition-colors">
-            <Languages className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-            <label className="text-[11px] font-mono uppercase tracking-wider text-[#71717A] whitespace-nowrap">Lang</label>
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+            <Languages className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+            <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-dim)] whitespace-nowrap">Lang</label>
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              className="flex-1 bg-transparent text-xs font-medium text-[#FFFFFF] focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-xs font-medium text-[var(--text)] focus:outline-none"
             >
               {LANGUAGES.map((l) => (
-                <option key={l.label} value={l.label} className="bg-[#181818] text-[#FFFFFF]">
+                <option key={l.label} value={l.label} className="bg-[var(--card)] text-[var(--text)]">
                   {l.label}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 rounded-xl bg-[#181818] border border-[#292929] hover:border-[#52525B] transition-colors">
-            <FileText className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-            <label className="text-[11px] font-mono uppercase tracking-wider text-[#71717A] whitespace-nowrap">PDF</label>
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[var(--card)] border border-[var(--border)]">
+            <FileText className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+            <label className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-dim)] whitespace-nowrap">PDF</label>
             <select
               value={attachedPdfId}
               onChange={(e) => setAttachedPdfId(e.target.value)}
-              className="flex-1 bg-transparent text-xs font-medium text-[#FFFFFF] focus:outline-none truncate"
+              className="flex-1 min-w-0 bg-transparent text-xs font-medium text-[var(--text)] focus:outline-none truncate"
             >
-              <option value="" className="bg-[#181818] text-[#FFFFFF]">
+              <option value="" className="bg-[var(--card)] text-[var(--text)]">
                 No PDF attached
               </option>
               {pdfs.map((p) => (
-                <option key={p.id} value={p.id} className="bg-[#181818] text-[#FFFFFF]">
+                <option key={p.id} value={p.id} className="bg-[var(--card)] text-[var(--text)]">
                   {p.title} ({p.pageCount}p)
                 </option>
               ))}
@@ -1778,27 +1759,41 @@ export function AssistantView({
         </div>
       )}
 
-      {/* Main Workspace */}
-      <div
-        className={
-          viewport === 'mobile'
-            ? 'flex-1 min-h-0 flex flex-col gap-2 overflow-hidden'
-            : `grid gap-4 ${showHistory && viewport === 'desktop' ? 'grid-cols-12' : 'grid-cols-1'}`
-        }
-      >
+      {/* Main Full-Height Workspace */}
+      <div className="relative flex-1 min-h-0 flex overflow-hidden">
+        {/* Slide-over Backdrop on Mobile/Tablet when History is open */}
+        {showHistory && viewport !== 'desktop' && (
+          <div
+            className="fixed inset-0 z-20 bg-black/50"
+            onClick={() => setShowHistory(false)}
+            aria-hidden="true"
+          />
+        )}
+
+        {/* Saved Conversations Drawer / Sidebar */}
         {showHistory && (
           <aside
-            className={`rounded-2xl bg-[#111111] border border-[#292929] p-3 space-y-2 ${
+            className={
               viewport === 'desktop'
-                ? 'col-span-3 max-h-[70vh] overflow-y-auto'
-                : 'shrink-0 max-h-[150px] overflow-y-auto'
-            }`}
+                ? 'w-72 shrink-0 h-full border-r border-[var(--border)] bg-[var(--surface)] p-3 flex flex-col gap-2 overflow-y-auto'
+                : 'absolute inset-y-0 left-0 z-30 w-72 max-w-[85vw] h-full border-r border-[var(--border)] bg-[var(--surface)] p-3 flex flex-col gap-2 overflow-y-auto shadow-2xl'
+            }
           >
-            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#71717A] px-1">
-              Saved Conversations
-            </p>
+            <div className="flex items-center justify-between px-1 pb-1 border-b border-[var(--border)]">
+              <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                Saved Conversations
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowHistory(false)}
+                aria-label="Close history"
+                className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text)]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
             {chats.length === 0 ? (
-              <p className="text-xs text-[#71717A] px-1 py-2">
+              <p className="text-xs text-[var(--text-muted)] px-1 py-3">
                 No saved threads yet. Ask your first question to build study history.
               </p>
             ) : (
@@ -1807,19 +1802,22 @@ export function AssistantView({
                   key={c.id}
                   className={`group flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors ${
                     activeChatId === c.id
-                      ? 'bg-[#FFFFFF] text-[#000000]'
-                      : 'text-[#A1A1AA] hover:bg-[#181818] hover:text-[#FFFFFF]'
+                      ? 'bg-[var(--accent)] text-white'
+                      : 'text-[var(--text-muted)] hover:bg-[var(--card)] hover:text-[var(--text)]'
                   }`}
                 >
                   <button
                     type="button"
-                    onClick={() => handleLoadChat(c.id)}
+                    onClick={() => {
+                      handleLoadChat(c.id);
+                      if (viewport !== 'desktop') setShowHistory(false);
+                    }}
                     className="flex-1 min-w-0 text-left"
                   >
                     <p className="font-medium truncate">{c.title}</p>
                     <p
                       className={`text-[10.5px] font-mono mt-0.5 tabular-nums ${
-                        activeChatId === c.id ? 'text-[#52525B]' : 'text-[#71717A]'
+                        activeChatId === c.id ? 'text-white/80' : 'text-[var(--text-dim)]'
                       }`}
                     >
                       {MODES.find((m) => m.id === c.mode)?.short ?? c.mode} · {(c.messages ?? []).length} msgs
@@ -1842,14 +1840,8 @@ export function AssistantView({
           </aside>
         )}
 
-        {/* Active Chat / Voice Tutor Stage */}
-        <section
-          className={`rounded-2xl bg-[#000000] border border-[#292929] flex flex-col overflow-hidden ${
-            viewport === 'mobile'
-              ? 'flex-1 min-h-0'
-              : `${showHistory && viewport === 'desktop' ? 'col-span-9' : 'col-span-1'} h-[70vh]`
-          }`}
-        >
+        {/* Active Full-Screen Chat / Voice Tutor Stage */}
+        <section className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[var(--bg)]">
           {/* REAL-TIME VOICE TUTOR AUDIO-REACTIVE STAGE */}
           {mode === 'voice_tutor' && (
             <VoiceTutorStage
@@ -1918,268 +1910,263 @@ export function AssistantView({
           )}
 
           {/* Chat Message Stream */}
-          <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-5">
-            {messages.length === 0 ? (
-              <div className="h-full flex flex-col justify-center items-center text-center max-w-xl mx-auto py-8 space-y-5">
-                <div className="w-11 h-11 rounded-2xl bg-[#181818] border border-[#292929] flex items-center justify-center text-[#FFFFFF]">
-                  <Sparkles className="w-5 h-5" />
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 sm:px-6 py-4 space-y-4">
+            <div className="max-w-3xl mx-auto w-full min-h-full flex flex-col">
+              {messages.length === 0 ? (
+                <div className="flex-1 flex flex-col justify-center items-center text-center py-6 px-1 space-y-5">
+                  <div className="w-11 h-11 rounded-2xl bg-[var(--accent-subtle)] border border-[var(--accent-border)] flex items-center justify-center text-[var(--accent)]">
+                    <Sparkles className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text)]">
+                      {currentModeObj.label}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-[var(--text-muted)] max-w-md mx-auto">
+                      Ask anything, upload a photo or PDF, or tap a starter prompt below.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-xl">
+                    {currentModeObj.starters.map((prompt) => (
+                      <button
+                        key={prompt}
+                        type="button"
+                        onClick={() => handleSendMessage(prompt, mode === 'voice_tutor')}
+                        className="px-3.5 py-3 rounded-xl bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border)] hover:border-[var(--border-strong)] active:scale-[0.985] text-xs sm:text-[13px] text-[var(--text)] text-left leading-snug transition-all"
+                      >
+                        {prompt}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#A1A1AA]">
-                    SCARVEX AI Workspace · {studentClass}
-                  </p>
-                  <h3 className="font-display text-2xl font-semibold tracking-tight text-[#FFFFFF]">
-                    {currentModeObj.label}
-                  </h3>
-                  <p className="text-sm text-[#A1A1AA] max-w-md mx-auto">
-                    Upload a problem photo or PDF, dictate with voice, or choose a study prompt below.
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
-                  {currentModeObj.starters.map((prompt) => (
-                    <button
-                      key={prompt}
-                      type="button"
-                      onClick={() => handleSendMessage(prompt, mode === 'voice_tutor')}
-                      className="p-3.5 rounded-xl bg-[#181818] hover:bg-[#222222] hover:border-[#52525B] active:scale-[0.985] border border-[#292929] text-xs text-[#FFFFFF] text-left leading-relaxed transition-all"
-                    >
-                      {prompt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              messages.map((msg, idx) => {
-                const isActiveStreamingMsg =
-                  sending &&
-                  streamingStarted &&
-                  msg.role === 'assistant' &&
-                  idx === messages.length - 1;
-                return (
-                  <div
-                    key={msg.id}
-                    className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
-                  >
-                    <div
-                      className={`max-w-[90%] sm:max-w-[80%] rounded-2xl px-4 py-3.5 text-sm leading-relaxed whitespace-pre-wrap ${
-                        msg.role === 'user'
-                          ? 'bg-[#FFFFFF] text-[#000000] rounded-br-md'
-                          : 'bg-[#181818] border border-[#292929] text-[#FFFFFF] rounded-bl-md'
-                      }`}
-                    >
-                      {msg.role === 'assistant' && (
-                        <div className="flex items-center gap-2 mb-2 pb-1.5 border-b border-[#292929]/70">
-                          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#A1A1AA]">
-                            SCARVEX AI · {currentModeObj.short}
-                          </span>
-                        </div>
-                      )}
-                      {msg.imageName && (
+              ) : (
+                <div className="space-y-4">
+                  {messages.map((msg, idx) => {
+                    const isActiveStreamingMsg =
+                      sending &&
+                      streamingStarted &&
+                      msg.role === 'assistant' &&
+                      idx === messages.length - 1;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
+                      >
                         <div
-                          className={`mb-2 inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg ${
+                          className={`max-w-[92%] sm:max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
                             msg.role === 'user'
-                              ? 'bg-[#000000]/10 text-[#000000]'
-                              : 'bg-[#111111] border border-[#292929] text-[#A1A1AA]'
+                              ? 'bg-[var(--accent)] text-white rounded-br-md'
+                              : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] rounded-bl-md'
                           }`}
                         >
-                          <ImagePlus className="w-3 h-3" />
-                          <span>{msg.imageName}</span>
-                        </div>
-                      )}
-                      <div>
-                        {msg.role === 'assistant' ? renderCleanText(msg.content) : msg.content}
-                        {isActiveStreamingMsg && (
-                          <span aria-hidden="true" className="scarvex-stream-caret" />
-                        )}
-                      </div>
-                      {msg.citations && msg.citations.length > 0 && attachedPdf && (
-                        <div className="mt-3 pt-2.5 border-t border-[#292929] flex items-center flex-wrap gap-1.5">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#71717A]">
-                            Sources
-                          </span>
-                          {msg.citations.map((pg) => (
-                            <button
-                              key={pg}
-                              type="button"
-                              onClick={() => onJumpToPdfPage?.(attachedPdf.id, pg)}
-                              className="px-2 py-0.5 rounded-md bg-[#111111] border border-[#292929] hover:border-[#FFFFFF] text-[11px] font-mono text-[#FFFFFF] transition-colors"
-                            >
-                              p.{pg}
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      {msg.role === 'assistant' && !isActiveStreamingMsg && (
-                        <div className="mt-3 pt-2 border-t border-[#292929]/70 flex items-center flex-wrap gap-3 text-[11px] text-[#A1A1AA]">
-                          <button
-                            type="button"
-                            onClick={() => handleCopyMessage(msg.id, msg.content)}
-                            className="hover:text-[#FFFFFF] inline-flex items-center gap-1 transition-colors"
-                          >
-                            {copiedId === msg.id ? (
-                              <>
-                                <Check className="w-3.5 h-3.5 text-[#FFFFFF]" />
-                                Copied
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3.5 h-3.5" />
-                                Copy
-                              </>
-                            )}
-                          </button>
-                          {!sending && (
-                            <button
-                              type="button"
-                              onClick={() => handleRegenerateResponse(msg.id)}
-                              className="hover:text-[#FFFFFF] inline-flex items-center gap-1 transition-colors"
-                            >
-                              <RefreshCw className="w-3.5 h-3.5" />
-                              Regenerate
-                            </button>
+                          {msg.role === 'assistant' && (
+                            <div className="flex items-center gap-2 mb-1.5 pb-1 border-b border-[var(--border)]">
+                              <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--text-muted)]">
+                                SCARVEX AI · {currentModeObj.short}
+                              </span>
+                            </div>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => void handleSaveMessageToNote(msg)}
-                            className="hover:text-[#FFFFFF] inline-flex items-center gap-1 transition-colors"
-                          >
-                            {savedNoteMsgId === msg.id ? (
-                              <>
-                                <Check className="w-3.5 h-3.5 text-[#FFFFFF]" />
-                                Saved
-                              </>
-                            ) : (
-                              <>
-                                <NotebookPen className="w-3.5 h-3.5" />
-                                Save Note
-                              </>
+                          {msg.imageName && (
+                            <div
+                              className={`mb-2 inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-lg ${
+                                msg.role === 'user'
+                                  ? 'bg-white/15 text-white'
+                                  : 'bg-[var(--card)] border border-[var(--border)] text-[var(--text-muted)]'
+                              }`}
+                            >
+                              <ImagePlus className="w-3 h-3" />
+                              <span>{msg.imageName}</span>
+                            </div>
+                          )}
+                          <div>
+                            {msg.role === 'assistant' ? renderCleanText(msg.content) : msg.content}
+                            {isActiveStreamingMsg && (
+                              <span aria-hidden="true" className="scarvex-stream-caret" />
                             )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => speakResponse(msg.content)}
-                            className="hover:text-[#FFFFFF] inline-flex items-center gap-1 transition-colors"
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                            Voice
-                          </button>
+                          </div>
+                          {msg.citations && msg.citations.length > 0 && attachedPdf && (
+                            <div className="mt-3 pt-2 border-t border-[var(--border)] flex items-center flex-wrap gap-1.5">
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-dim)]">
+                                Sources
+                              </span>
+                              {msg.citations.map((pg) => (
+                                <button
+                                  key={pg}
+                                  type="button"
+                                  onClick={() => onJumpToPdfPage?.(attachedPdf.id, pg)}
+                                  className="px-2 py-0.5 rounded-md bg-[var(--card)] border border-[var(--border)] hover:border-[var(--accent)] text-[11px] font-mono text-[var(--text)] transition-colors"
+                                >
+                                  p.{pg}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                          {msg.role === 'assistant' && !isActiveStreamingMsg && (
+                            <div className="mt-2.5 pt-2 border-t border-[var(--border)] flex items-center flex-wrap gap-3 text-[11px] text-[var(--text-muted)]">
+                              <button
+                                type="button"
+                                onClick={() => handleCopyMessage(msg.id, msg.content)}
+                                className="hover:text-[var(--text)] inline-flex items-center gap-1 transition-colors"
+                              >
+                                {copiedId === msg.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5" />
+                                    Copied
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    Copy
+                                  </>
+                                )}
+                              </button>
+                              {!sending && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRegenerateResponse(msg.id)}
+                                  className="hover:text-[var(--text)] inline-flex items-center gap-1 transition-colors"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5" />
+                                  Regenerate
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void handleSaveMessageToNote(msg)}
+                                className="hover:text-[var(--text)] inline-flex items-center gap-1 transition-colors"
+                              >
+                                {savedNoteMsgId === msg.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5" />
+                                    Saved
+                                  </>
+                                ) : (
+                                  <>
+                                    <NotebookPen className="w-3.5 h-3.5" />
+                                    Save Note
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => speakResponse(msg.content)}
+                                className="hover:text-[var(--text)] inline-flex items-center gap-1 transition-colors"
+                              >
+                                <Volume2 className="w-3.5 h-3.5" />
+                                Voice
+                              </button>
+                            </div>
+                          )}
                         </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-
-            {/* Typing Indicator (only before first streamed token arrives!) */}
-            {sending && !streamingStarted && (
-              <div className="flex items-start">
-                <div className="px-4 py-3 rounded-2xl bg-[#181818] border border-[#292929] inline-flex items-center gap-2.5">
-                  <span className="flex gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FFFFFF] animate-bounce [animation-delay:0ms]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FFFFFF] animate-bounce [animation-delay:150ms]" />
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#FFFFFF] animate-bounce [animation-delay:300ms]" />
-                  </span>
-                  <span className="font-mono text-[11px] text-[#A1A1AA]">
-                    {speedMode === 'lightning' ? 'Generating response...' : 'Deep reasoning in progress...'}
-                  </span>
+                      </div>
+                    );
+                  })}
                 </div>
-              </div>
-            )}
+              )}
 
-            {flashcardBanner && (
-              <div className="p-3 rounded-xl bg-[#181818] border border-[#292929] text-xs text-[#FFFFFF] flex items-center gap-2">
-                <Layers className="w-4 h-4 text-[#A1A1AA] shrink-0" />
-                <span>{flashcardBanner}</span>
-              </div>
-            )}
+              {/* Typing Indicator (only before first streamed token arrives!) */}
+              {sending && !streamingStarted && (
+                <div className="flex items-start mt-4">
+                  <div className="px-4 py-3 rounded-2xl bg-[var(--surface)] border border-[var(--border)] inline-flex items-center gap-2.5">
+                    <span className="flex gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-bounce [animation-delay:0ms]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-bounce [animation-delay:150ms]" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-bounce [animation-delay:300ms]" />
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                      {speedMode === 'lightning' ? 'Generating response...' : 'Deep reasoning in progress...'}
+                    </span>
+                  </div>
+                </div>
+              )}
 
-            {/* API Error with Retry Button */}
-            {error && (
-              <ErrorStateCard
-                title="AI response interrupted"
-                message={error}
-                onRetry={lastFailedRef.current ? handleRetryLast : undefined}
-              />
-            )}
+              {flashcardBanner && (
+                <div className="mt-4 p-3 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text)] flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-[var(--accent)] shrink-0" />
+                  <span>{flashcardBanner}</span>
+                </div>
+              )}
 
-            <div ref={messagesEndRef} />
+              {/* API Error with Retry Button */}
+              {error && (
+                <div className="mt-4">
+                  <ErrorStateCard
+                    title="AI response interrupted"
+                    message={error}
+                    onRetry={lastFailedRef.current ? handleRetryLast : undefined}
+                  />
+                </div>
+              )}
+
+              <div ref={messagesEndRef} />
+            </div>
           </div>
 
-          {/* Floating Input Dock */}
-          <div className="p-3 sm:p-4 bg-[#000000] border-t border-[#292929]/70">
-            <div className="rounded-2xl bg-[#111111] border border-[#292929] focus-within:border-[#52525B] transition-colors overflow-hidden shadow-lg">
-              {/* Quick Action Strip + File Attachment Previews */}
-              <div className="px-3 pt-2.5 pb-1.5 flex items-center justify-between gap-2 flex-wrap border-b border-[#292929]/60">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {[
-                    { id: 'explain' as const, label: 'Explain' },
-                    { id: 'quiz' as const, label: 'Quiz me' },
-                    { id: 'summarize' as const, label: 'Summarize' },
-                    { id: 'flashcards' as const, label: creatingCards ? 'Creating deck...' : 'Make flashcards' },
-                  ].map((chip) => (
-                    <button
-                      key={chip.id}
-                      type="button"
-                      disabled={sending || creatingCards}
-                      onClick={() => handleQuickChip(chip.id)}
-                      className="min-h-[30px] px-2.5 rounded-lg bg-[#181818] hover:bg-[#222222] hover:border-[#52525B] border border-[#292929] text-[11.5px] font-medium text-[#FFFFFF] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors disabled:opacity-40"
-                    >
-                      <Sparkles className="w-3 h-3 text-[#A1A1AA]" />
-                      {chip.label}
-                    </button>
-                  ))}
-                </div>
+          {/* Grounded Bottom Composer Dock */}
+          <div className="shrink-0 px-2.5 sm:px-4 pt-2 pb-2 sm:pb-3 bg-[var(--bg)] border-t border-[var(--border)]">
+            <div className="max-w-3xl mx-auto w-full space-y-1.5">
+              {/* Quick Chips + Attachment Preview Row */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {[
+                  { id: 'explain' as const, label: 'Explain' },
+                  { id: 'quiz' as const, label: 'Quiz me' },
+                  { id: 'summarize' as const, label: 'Summarize' },
+                  { id: 'flashcards' as const, label: creatingCards ? 'Creating...' : 'Flashcards' },
+                ].map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    disabled={sending || creatingCards}
+                    onClick={() => handleQuickChip(chip.id)}
+                    className="h-7 px-2.5 rounded-lg bg-[var(--surface)] hover:bg-[var(--card-hover)] border border-[var(--border)] text-[11px] font-medium text-[var(--text)] inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors disabled:opacity-40"
+                  >
+                    <Sparkles className="w-2.5 h-2.5 text-[var(--accent)]" />
+                    {chip.label}
+                  </button>
+                ))}
 
-                {/* Attached Image or PDF Preview Chips */}
-                {(attachedImage || attachedPdf) && (
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {attachedPdf && (
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#181818] border border-[#292929] text-[11px] text-[#FFFFFF]">
-                        <FileText className="w-3.5 h-3.5 text-[#A1A1AA] shrink-0" />
-                        <span className="max-w-[140px] truncate font-medium">{attachedPdf.title}</span>
-                        <span className="font-mono text-[10px] text-[#71717A]">{attachedPdf.pageCount}p</span>
-                        <button
-                          type="button"
-                          aria-label="Detach PDF"
-                          onClick={() => setAttachedPdfId('')}
-                          className="text-[#71717A] hover:text-[#FFFFFF] ml-0.5"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
-                    {attachedImage && (
-                      <div className="inline-flex items-center gap-1.5 p-1 pr-2 rounded-lg bg-[#181818] border border-[#292929]">
-                        <img
-                          src={attachedImage.previewUrl}
-                          alt={attachedImage.name}
-                          className="w-6 h-6 rounded object-cover"
-                        />
-                        <span className="text-[11px] text-[#FFFFFF] max-w-[130px] truncate">
-                          {attachedImage.name}
-                        </span>
-                        <button
-                          type="button"
-                          aria-label="Remove attached image"
-                          onClick={() => setAttachedImage(null)}
-                          className="text-[#71717A] hover:text-[#FFFFFF]"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
+                {attachedPdf && (
+                  <div className="inline-flex items-center gap-1 px-2 h-7 rounded-lg bg-[var(--accent-subtle)] border border-[var(--accent-border)] text-[11px] text-[var(--text)] shrink-0">
+                    <FileText className="w-3 h-3 text-[var(--accent)] shrink-0" />
+                    <span className="max-w-[110px] truncate font-medium">{attachedPdf.title}</span>
+                    <button
+                      type="button"
+                      aria-label="Detach PDF"
+                      onClick={() => setAttachedPdfId('')}
+                      className="text-[var(--text-muted)] hover:text-[var(--text)]"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+                {attachedImage && (
+                  <div className="inline-flex items-center gap-1.5 pl-1 pr-2 h-7 rounded-lg bg-[var(--surface)] border border-[var(--border)] shrink-0">
+                    <img
+                      src={attachedImage.previewUrl}
+                      alt={attachedImage.name}
+                      className="w-5 h-5 rounded object-cover"
+                    />
+                    <span className="text-[11px] text-[var(--text)] max-w-[100px] truncate">
+                      {attachedImage.name}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Remove attached image"
+                      onClick={() => setAttachedImage(null)}
+                      className="text-[var(--text-muted)] hover:text-[var(--text)]"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
                   </div>
                 )}
               </div>
 
-              {/* Input Composer Row */}
+              {/* Input Bar */}
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSendMessage();
                 }}
-                className="p-2 flex items-center gap-2"
+                className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-[var(--surface)] border border-[var(--border-strong)] focus-within:border-[var(--accent)] transition-colors"
               >
                 <input
                   ref={fileInputRef}
@@ -2194,7 +2181,7 @@ export function AssistantView({
                   onClick={() => fileInputRef.current?.click()}
                   title="Upload photo or PDF"
                   aria-label="Upload photo or PDF"
-                  className="min-h-[40px] min-w-[40px] rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#292929] hover:border-[#52525B] text-[#A1A1AA] hover:text-[#FFFFFF] flex items-center justify-center shrink-0 transition-colors active:scale-[0.96]"
+                  className="h-9 w-9 rounded-xl bg-[var(--card)] hover:bg-[var(--card-hover)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] flex items-center justify-center shrink-0 transition-colors active:scale-[0.96]"
                 >
                   <ImagePlus className="w-4 h-4" />
                 </button>
@@ -2210,10 +2197,10 @@ export function AssistantView({
                   }}
                   title="Voice input"
                   aria-label="Voice input"
-                  className={`min-h-[40px] min-w-[40px] rounded-xl border flex items-center justify-center shrink-0 transition-colors active:scale-[0.96] ${
+                  className={`h-9 w-9 rounded-xl border flex items-center justify-center shrink-0 transition-colors active:scale-[0.96] ${
                     isListening
-                      ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                      : 'bg-[#181818] hover:bg-[#222222] border-[#292929] hover:border-[#52525B] text-[#A1A1AA] hover:text-[#FFFFFF]'
+                      ? 'bg-[var(--accent)] border-[var(--accent)] text-white'
+                      : 'bg-[var(--card)] hover:bg-[var(--card-hover)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                   }`}
                 >
                   {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -2226,12 +2213,12 @@ export function AssistantView({
                     uploadingFile
                       ? 'Reading document...'
                       : attachedImage
-                        ? 'Ask anything about this photo...'
+                        ? 'Ask about this photo...'
                         : attachedPdf
                           ? `Ask about ${attachedPdf.title}...`
-                          : `Ask ${currentModeObj.label}...`
+                          : `Message ${currentModeObj.label}...`
                   }
-                  className="flex-1 min-w-0 min-h-[40px] px-3 bg-transparent text-sm text-[#FFFFFF] placeholder:text-[#71717A] focus:outline-none"
+                  className="flex-1 min-w-0 h-9 px-2 bg-transparent text-sm text-[var(--text)] placeholder:text-[var(--text-dim)] focus:outline-none"
                 />
 
                 {sending ? (
@@ -2239,7 +2226,7 @@ export function AssistantView({
                     type="button"
                     onClick={handleStopStreaming}
                     aria-label="Stop generating"
-                    className="min-h-[40px] min-w-[40px] px-3.5 rounded-xl bg-[#FFFFFF] hover:bg-[#E4E4E7] active:scale-[0.96] text-[#000000] flex items-center justify-center transition-all shrink-0"
+                    className="h-9 w-9 rounded-xl bg-[var(--text)] text-[var(--bg)] flex items-center justify-center transition-all shrink-0 active:scale-[0.96]"
                   >
                     <Square className="w-3.5 h-3.5 fill-current" />
                   </button>
@@ -2248,12 +2235,24 @@ export function AssistantView({
                     type="submit"
                     disabled={!input.trim() && !attachedImage}
                     aria-label="Send message"
-                    className="min-h-[40px] min-w-[40px] px-4 rounded-xl bg-[#FFFFFF] hover:bg-[#E4E4E7] active:scale-[0.96] text-[#000000] disabled:opacity-35 flex items-center justify-center transition-all shrink-0"
+                    className="h-9 w-9 rounded-xl bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-white disabled:opacity-35 flex items-center justify-center transition-all shrink-0 active:scale-[0.96]"
                   >
                     <Send className="w-4 h-4" />
                   </button>
                 )}
               </form>
+
+              {/* Quiet 1-Line Disclaimer Link */}
+              <p className="text-center text-[10px] text-[var(--text-dim)] leading-none pt-0.5">
+                AI can make mistakes ·{' '}
+                <button
+                  type="button"
+                  onClick={() => openLegalModal('ai_disclaimer')}
+                  className="underline hover:text-[var(--text-muted)] transition-colors"
+                >
+                  AI Usage Policy
+                </button>
+              </p>
             </div>
           </div>
         </section>

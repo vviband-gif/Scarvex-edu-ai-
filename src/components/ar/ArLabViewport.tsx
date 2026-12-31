@@ -2,7 +2,10 @@ import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Tag } from 'lucide-react';
 import { buildArModel, type BuiltArModel, disposeThreeObject } from '../../lib/arLabBuilders';
+import { AR_MODEL_MAP } from '../../lib/arLabCatalog';
+import { updateProjectedLabelEl } from '../../lib/lab3dLabels';
 import type { ArLaunchMode } from '../../types/arLab';
 
 export interface ArLabViewportHandle {
@@ -20,6 +23,10 @@ interface ArLabViewportProps {
   playing: boolean;
   lowEndMode: boolean;
   selectedPartId: string | null;
+  showLabels?: boolean;
+  onToggleLabels?: () => void;
+  fullScreen?: boolean;
+  hideBuiltInChrome?: boolean;
   onSelectPart: (partId: string) => void;
   onExitAr?: () => void;
   onStatusMessage?: (msg: string) => void;
@@ -49,6 +56,10 @@ export const ArLabViewport = React.forwardRef<ArLabViewportHandle, ArLabViewport
       playing,
       lowEndMode,
       selectedPartId,
+      showLabels = true,
+      onToggleLabels,
+      fullScreen = false,
+      hideBuiltInChrome = false,
       onSelectPart,
       onExitAr,
       onStatusMessage,
@@ -58,6 +69,7 @@ export const ArLabViewport = React.forwardRef<ArLabViewportHandle, ArLabViewport
     const mountRef = useRef<HTMLDivElement | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const cameraStreamRef = useRef<MediaStream | null>(null);
+    const labelElsRef = useRef<Record<string, HTMLButtonElement | null>>({});
 
     const modelWrapRef = useRef<THREE.Group | null>(null);
     const builtRef = useRef<BuiltArModel | null>(null);
@@ -70,15 +82,24 @@ export const ArLabViewport = React.forwardRef<ArLabViewportHandle, ArLabViewport
     const explodedRef = useRef(exploded);
     const scaleRef = useRef(scaleFactor);
     const selectedPartRef = useRef(selectedPartId);
+    const showLabelsRef = useRef(showLabels);
     const onSelectPartRef = useRef(onSelectPart);
     playingRef.current = playing;
     explodedRef.current = exploded;
     scaleRef.current = scaleFactor;
     selectedPartRef.current = selectedPartId;
+    showLabelsRef.current = showLabels;
     onSelectPartRef.current = onSelectPart;
 
     const [cameraActive, setCameraActive] = useState(false);
     const [xrActive, setXrActive] = useState(false);
+    const [localShowLabels, setLocalShowLabels] = useState(showLabels);
+    useEffect(() => {
+      setLocalShowLabels(showLabels);
+    }, [showLabels]);
+    const effectiveShowLabels = onToggleLabels ? showLabels : localShowLabels;
+    showLabelsRef.current = effectiveShowLabels;
+    const modelParts = AR_MODEL_MAP[modelId]?.parts || [];
 
     useImperativeHandle(ref, () => ({
       resetTransform: () => {
@@ -377,6 +398,25 @@ export const ArLabViewport = React.forwardRef<ArLabViewportHandle, ArLabViewport
 
         controls.update();
         renderer.render(scene, camera);
+
+        // Project clickable 3D part labels at 60fps via direct DOM refs
+        const cw = container.clientWidth || width;
+        const ch = container.clientHeight || height;
+        const seenPartIds = new Set<string>();
+        for (let i = 0; i < built.partMeshes.length; i++) {
+          const pm = built.partMeshes[i];
+          if (seenPartIds.has(pm.partId)) continue;
+          seenPartIds.add(pm.partId);
+          updateProjectedLabelEl(
+            labelElsRef.current[pm.partId],
+            pm.object,
+            camera,
+            cw,
+            ch,
+            showLabelsRef.current,
+            0.48,
+          );
+        }
       };
 
       renderer.setAnimationLoop(renderFrame);
@@ -413,7 +453,13 @@ export const ArLabViewport = React.forwardRef<ArLabViewportHandle, ArLabViewport
     }, [modelId, mode, lowEndMode, onExitAr, onStatusMessage, xrActive]);
 
     return (
-      <div className="relative h-full w-full overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+      <div
+        className={`relative h-full w-full overflow-hidden ${
+          fullScreen
+            ? 'rounded-none border-0 bg-[#050509]'
+            : 'rounded-2xl border border-[var(--border)] bg-[var(--surface)]'
+        }`}
+      >
         {mode === 'camera_preview' && (
           <video
             ref={videoRef}
@@ -425,15 +471,63 @@ export const ArLabViewport = React.forwardRef<ArLabViewportHandle, ArLabViewport
           />
         )}
         <div ref={mountRef} className="relative z-10 h-full w-full touch-none" />
-        <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 text-[11px] font-medium text-[var(--text)]">
-          <span className="rounded-md border border-[var(--border)] bg-[var(--card)]/90 px-2.5 py-1">
-            {mode === 'webxr_ar' && xrActive
-              ? 'WebXR AR Live'
-              : mode === 'camera_preview' && cameraActive
-                ? 'Camera AR Preview'
-                : 'Interactive 3D Studio'}
-          </span>
+
+        {/* Interactive 3D-Projected Anatomical / Scientific Part Labels */}
+        <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+          {modelParts.map((part) => {
+            const isSel = selectedPartId === part.id;
+            return (
+              <button
+                key={part.id}
+                type="button"
+                ref={(node) => {
+                  labelElsRef.current[part.id] = node;
+                }}
+                onClick={() => onSelectPartRef.current(part.id)}
+                style={{ opacity: 0, left: 0, top: 0 }}
+                className={`absolute inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap shadow-lg transition-colors duration-150 ${
+                  isSel
+                    ? 'border-[#C4B5FD] bg-[#6D28D9] text-white'
+                    : 'border-white/20 bg-[#0a0a0f]/90 text-white hover:border-[#A78BFA]'
+                }`}
+              >
+                <span
+                  className="h-1.5 w-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: part.colorHex || '#38bdf8' }}
+                />
+                {part.name}
+              </button>
+            );
+          })}
         </div>
+
+        {!hideBuiltInChrome && (
+          <div className="pointer-events-none absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 text-[11px] font-medium text-white">
+            <span className="rounded-md border border-white/15 bg-[#0a0a0f]/85 px-2.5 py-1">
+              {mode === 'webxr_ar' && xrActive
+                ? 'WebXR AR Live'
+                : mode === 'camera_preview' && cameraActive
+                  ? 'Camera AR Preview'
+                  : 'Interactive 3D'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (onToggleLabels) onToggleLabels();
+                else setLocalShowLabels((v) => !v);
+              }}
+              aria-pressed={effectiveShowLabels}
+              className={`pointer-events-auto inline-flex items-center gap-1 rounded-md border px-2.5 py-1 transition-colors ${
+                effectiveShowLabels
+                  ? 'border-[#A78BFA] bg-[#6D28D9] text-white'
+                  : 'border-white/15 bg-[#0a0a0f]/85 text-white/80 hover:text-white'
+              }`}
+            >
+              <Tag className="h-3 w-3" />
+              Labels
+            </button>
+          </div>
+        )}
       </div>
     );
   },

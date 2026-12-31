@@ -22,5 +22,8 @@ desktop/release/
 *.jks
 *.keystore
 *.sql
+!migrations/*.sql
 *.bak
 *.dump
+.data/
+

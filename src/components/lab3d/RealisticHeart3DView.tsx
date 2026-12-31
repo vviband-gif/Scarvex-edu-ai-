@@ -4,6 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   Activity,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   SlidersHorizontal,
@@ -17,6 +19,7 @@ import {
   createSafeWebGLRenderer,
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
+import { ViewportFullscreenHud } from './ViewportFullscreenHud';
 
 export interface RealisticHeart3DViewProps {
   initialBpm?: number;
@@ -307,6 +310,7 @@ export function RealisticHeart3DView({
   const [soundOn, setSoundOn] = useState(false);
   const [panelOpen, setPanelOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : false));
   const [activeCam, setActiveCam] = useState<CamViewId>('anterior');
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [webglError, setWebglError] = useState<string | null>(null);
 
   const [phaseLabel, setPhaseLabel] = useState('Diastole');
@@ -947,7 +951,11 @@ export function RealisticHeart3DView({
 
   return (
     <div
-      className={`relative w-full ${heightClass} rounded-2xl overflow-hidden border border-white/10 text-[#eef1f5] select-none`}
+      className={`w-full overflow-hidden text-[#eef1f5] select-none ${
+        isFullscreen
+          ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+          : `relative ${heightClass} rounded-2xl border border-white/10`
+      }`}
       style={{
         background: 'radial-gradient(circle at 50% 44%, #1a0f14 0%, #0b0a10 44%, #040508 100%)',
       }}
@@ -1033,6 +1041,19 @@ export function RealisticHeart3DView({
         >
           {panelOpen ? <X className="w-3.5 h-3.5" /> : <SlidersHorizontal className="w-3.5 h-3.5" />}
           <span className="hidden sm:inline">Controls</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setIsFullscreen((v) => !v)}
+          title={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Open fullscreen'}
+          className={`rounded-xl px-2.5 py-2 text-[11px] font-medium border backdrop-blur-md inline-flex items-center gap-1.5 transition-colors ${
+            isFullscreen
+              ? 'bg-white border-white text-black'
+              : 'bg-black/60 border-white/10 text-slate-300 hover:bg-white/10'
+          }`}
+        >
+          {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
         </button>
       </div>
 
@@ -1268,7 +1289,7 @@ export function RealisticHeart3DView({
       </div>
 
       {/* Bottom Right Flow Legend */}
-      <div className="hidden md:flex absolute bottom-3 right-3 z-10 items-center gap-3 rounded-xl bg-black/65 backdrop-blur-md border border-white/10 px-3 py-1.5 text-[10px] text-slate-300">
+      <div className="hidden md:flex absolute bottom-12 right-3 z-10 items-center gap-3 rounded-xl bg-black/65 backdrop-blur-md border border-white/10 px-3 py-1.5 text-[10px] text-slate-300">
         <span className="flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8]" />
           Deoxygenated
@@ -1278,6 +1299,86 @@ export function RealisticHeart3DView({
           Oxygenated
         </span>
       </div>
+
+      <ViewportFullscreenHud
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={() => setIsFullscreen((v) => !v)}
+        showFullscreenButton={false}
+        toolsPositionClass="bottom-3 right-3"
+        title="Heart Adjustments & Tools"
+        showLabels={showLabels}
+        onToggleLabels={() => setShowLabels((v) => !v)}
+        autoRotate={autoRotate}
+        onToggleAutoRotate={() => setAutoRotate((v) => !v)}
+        onResetView={() => handleCamPreset('anterior')}
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] text-zinc-300">
+            <span>Heart Rate</span>
+            <span className="font-mono text-white">{bpm} BPM</span>
+          </div>
+          <input
+            type="range"
+            min={35}
+            max={180}
+            value={bpm}
+            onChange={(e) => handleBpmSelect(Number(e.target.value))}
+            className="w-full accent-rose-500"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => setPlaying((p) => !p)}
+            className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+              playing ? 'border-rose-400/50 bg-rose-500/25 text-white' : 'border-white/15 bg-white/5 text-zinc-200'
+            }`}
+          >
+            {playing ? 'Pause Beat' : 'Resume Beat'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode((m) => (m === 'realistic' ? 'xray' : 'realistic'))}
+            className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+              mode === 'xray' ? 'border-sky-400/50 bg-sky-500/25 text-white' : 'border-white/15 bg-white/5 text-zinc-200'
+            }`}
+          >
+            {mode === 'xray' ? 'Solid Mode' : 'Translucent'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowFlow((v) => !v)}
+            className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+              showFlow ? 'border-rose-400/50 bg-rose-500/25 text-white' : 'border-white/15 bg-white/5 text-zinc-200'
+            }`}
+          >
+            Blood Flow
+          </button>
+          <button
+            type="button"
+            onClick={toggleSound}
+            className={`rounded-lg border px-2 py-1.5 text-[11px] font-medium ${
+              soundOn ? 'border-emerald-400/50 bg-emerald-500/25 text-white' : 'border-white/15 bg-white/5 text-zinc-200'
+            }`}
+          >
+            {soundOn ? 'Audio On' : 'Audio Off'}
+          </button>
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {[0.25, 0.5, 1].map((sp) => (
+            <button
+              key={sp}
+              type="button"
+              onClick={() => setSpeed(sp)}
+              className={`rounded-lg border py-1 text-[10px] font-mono ${
+                speed === sp ? 'border-white/50 bg-white text-black font-semibold' : 'border-white/15 bg-white/5 text-zinc-200'
+              }`}
+            >
+              {sp}x
+            </button>
+          ))}
+        </div>
+      </ViewportFullscreenHud>
     </div>
   );
 }

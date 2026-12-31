@@ -32,7 +32,14 @@ import { registerNativeAuthRoutes } from './serverNativeAuth.ts';
 import { registerAuthSecurityRoutes } from './serverAuthSecurity.ts';
 import { getParentalConsentService, registerParentalConsentRoutes } from './serverParentalConsent.ts';
 import { injectSeoIntoHtml, registerSeoRoutes } from './serverSeo.ts';
+import {
+  createWafAndTelemetryMiddleware,
+  getAdminBasePath,
+  injectAdminGateMetaIfMatched,
+  registerSecurityPanelRoutes,
+} from './serverSecurityPanel.ts';
 import { stopJobQueueTimers } from './serverJobQueue.ts';
+import { registerYoupiRoutes } from './serverYoupi.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -420,6 +427,9 @@ async function startServer() {
   app.use(createSecurityHeadersMiddleware());
   app.use(createCorsMiddleware());
 
+  // Early WAF edge probe-blocker & real request/5xx/device telemetry
+  app.use(createWafAndTelemetryMiddleware());
+
   app.use(
     express.json({
       limit: '30mb',
@@ -427,7 +437,8 @@ async function startServer() {
         const url = String((req as express.Request).originalUrl || (req as express.Request).url || '');
         if (
           url.startsWith('/api/v1/messaging/webhooks/openwa') ||
-          url.startsWith('/api/v1/messaging/webhooks/meta')
+          url.startsWith('/api/v1/messaging/webhooks/meta') ||
+          url.startsWith('/api/payment/webhook')
         ) {
           (req as express.Request & { rawBody?: Buffer }).rawBody = Buffer.from(buf);
         }
@@ -1954,6 +1965,30 @@ Rules:
   // 16C. SCARVEX PARENT & GUARDIAN CONSENT MANAGEMENT & EPHEMERAL CAMERA AGE SCREENING
   registerParentalConsentRoutes(app);
 
+  // 16C-2. YOUPI PG V2 PAYMENT GATEWAY (INR / UPI) — Server-authoritative plans & signed webhooks
+  registerYoupiRoutes(app);
+
+  // 16D. SCARVEX ADMIN & SECURITY COMMAND PANEL — Strictly hidden ADMIN_BASE_PATH, MFA & CSRF enforced
+  registerSecurityPanelRoutes(app, {
+    getModuleCatalogStats: () => {
+      const safeCount = (dir: string, matcher: RegExp): number => {
+        try {
+          if (!fs.existsSync(dir)) return 0;
+          return fs.readdirSync(dir).filter((f) => matcher.test(f)).length;
+        } catch {
+          return 0;
+        }
+      };
+      return {
+        totalLessons: safeCount(path.resolve(__dirname, 'src/components'), /View\.tsx$/),
+        total3dModels:
+          safeCount(path.resolve(__dirname, 'src/components/lab3d'), /\.tsx$/) +
+          safeCount(path.resolve(__dirname, 'src/lib'), /3d|Lab|Scene/i),
+        totalPdfModules: safeCount(path.resolve(__dirname, 'src/components'), /Pdf|Notes|Paper/i),
+      };
+    },
+  });
+
   recordServerEvent('info', 'server_boot', `SCARVEX EDU AI server initialized on port ${PORT}`);
 
   const server = http.createServer(app);
@@ -2074,7 +2109,12 @@ Rules:
           cachedIndexMtimeMs = stat.mtimeMs;
         }
         const origin = resolveSafePublicOrigin(req);
-        const html = injectSeoIntoHtml(cachedIndexHtml, req.path || '/', origin || 'https://scarvexeduai.ai.studio');
+        const seoHtml = injectSeoIntoHtml(cachedIndexHtml, req.path || '/', origin || 'https://scarvexeduai.ai.studio');
+        const html = injectAdminGateMetaIfMatched(seoHtml, req.path || '/');
+        if (html !== seoHtml) {
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        }
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.status(200).send(html);
         return;
@@ -2118,6 +2158,21 @@ Rules:
           },
         },
         appType: 'spa',
+      });
+      const adminBase = getAdminBasePath();
+      const devIndexPath = path.resolve(__dirname, 'index.html');
+      app.get([adminBase, `${adminBase}/`], async (req, res, next) => {
+        try {
+          const rawHtml = fs.readFileSync(devIndexPath, 'utf8');
+          const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+          const gated = injectAdminGateMetaIfMatched(transformed, req.path || '/');
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.status(200).send(gated);
+        } catch (err) {
+          next(err);
+        }
       });
       app.use(vite.middlewares);
     } catch (viteErr) {

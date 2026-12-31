@@ -797,7 +797,7 @@ export function createParentalConsentService(options: ParentalConsentOptions = {
   } {
     expireStaleInvitations();
     const elig = store.eligibilities[studentUid];
-    if (!elig) {
+    if (!elig || !elig.birthYear || elig.birthYear <= 0) {
       return { restricted: false, status: 'UNVERIFIED' };
     }
     if (!elig.isMinor || elig.consentStatus === 'NOT_REQUIRED') {
@@ -1036,6 +1036,7 @@ export function createParentalConsentService(options: ParentalConsentOptions = {
 
       res.json({
         eligibility: elig,
+        exactAge: calc.exactAge,
         consentStatus: nextConsentStatus,
         isMinor: Boolean(calc.isMinor),
         status: buildStudentStatusPayload(actor.uid),

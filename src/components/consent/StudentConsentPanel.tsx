@@ -152,14 +152,16 @@ export const StudentConsentPanel: React.FC<StudentConsentPanelProps> = ({
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={openCameraScreeningModal}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#292929] bg-[#16161A] px-3 py-1.5 text-[11px] font-semibold text-[#FFFFFF] hover:border-[#52525B]"
-            >
-              <Camera className="h-3.5 w-3.5" />
-              Optional Camera Check
-            </button>
+            {!hasEvaluatedDob && (
+              <button
+                type="button"
+                onClick={openCameraScreeningModal}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#292929] bg-[#16161A] px-3 py-1.5 text-[11px] font-semibold text-[#FFFFFF] hover:border-[#52525B]"
+              >
+                <Camera className="h-3.5 w-3.5" />
+                Optional Camera Check
+              </button>
+            )}
             <button
               type="button"
               disabled={loading}
@@ -169,7 +171,7 @@ export const StudentConsentPanel: React.FC<StudentConsentPanelProps> = ({
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh
             </button>
-            {onOpenGuardianPortal && (
+            {isMinor && onOpenGuardianPortal && (
               <button
                 type="button"
                 onClick={onOpenGuardianPortal}
@@ -195,6 +197,19 @@ export const StudentConsentPanel: React.FC<StudentConsentPanelProps> = ({
           </div>
         )}
 
+        {/* Verified Adult (18+) Confirmation — Zero Parental Consent Needed */}
+        {hasEvaluatedDob && !isMinor && (
+          <div className="rounded-xl border border-[#2E4D3A] bg-[#0F1A14] p-4 flex items-start gap-2.5 text-[11px] text-[#D1FAE5]">
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-[#34D399]" />
+            <div className="space-y-0.5">
+              <p className="font-semibold text-white">Adult Account (18+) — No Parental Consent Required</p>
+              <p className="text-[#A7F3D0]/90">
+                Your age eligibility was confirmed on the server. Parent or guardian details are not collected, and all study features are enabled with standard privacy controls.
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Step 1: Server-side Date of Birth evaluation */}
         {!hasEvaluatedDob && (
           <form onSubmit={handleDobSubmit} className="rounded-xl border border-[#222226] bg-[#0B0B0D] p-4 space-y-3">
@@ -210,6 +225,7 @@ export const StudentConsentPanel: React.FC<StudentConsentPanelProps> = ({
               <input
                 type="date"
                 required
+                autoComplete="bday"
                 max={new Date().toISOString().slice(0, 10)}
                 value={dob}
                 onChange={(e) => setDob(e.target.value)}
@@ -227,7 +243,7 @@ export const StudentConsentPanel: React.FC<StudentConsentPanelProps> = ({
           </form>
         )}
 
-        {/* Step 2: Guardian Invitation Workflow (for under-18 accounts) */}
+        {/* Step 2: Guardian Invitation Workflow (strictly for under-18 accounts) */}
         {isMinor && (
           <div className="grid gap-4 lg:grid-cols-2">
             <form

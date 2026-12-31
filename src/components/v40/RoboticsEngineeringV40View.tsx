@@ -19,6 +19,7 @@ import {
   Radio,
   RotateCcw,
   Save,
+  Tag,
   Trash2,
   Zap,
 } from 'lucide-react';
@@ -36,6 +37,8 @@ import {
   disposeSafeWebGLRenderer,
 } from '../../lib/safeWebGL';
 import { WebGLFallbackView } from '../WebGLFallbackView';
+import { updateProjectedLabelEl } from '../../lib/lab3dLabels';
+import { ViewportFullscreenHud } from '../lab3d/ViewportFullscreenHud';
 import {
   loadV40Store,
   makeV40Id,
@@ -107,6 +110,7 @@ function buildMonochromeRobotGroup(archetype: RobotArchetype): {
   const registerPart = (obj: THREE.Object3D, name: string, explodeDir: THREE.Vector3, massG: number) => {
     obj.userData.basePos = obj.position.clone();
     obj.userData.explodeDir = explodeDir.clone();
+    obj.userData.partLabel = name;
     group.add(obj);
     partSpecs.push({ name, basePos: obj.position.clone(), explodeDir, massG });
   };
@@ -284,18 +288,32 @@ export function RoboticsEngineeringV40View() {
   const [robotExplode, setRobotExplode] = useState(0);
   const [robotRunning, setRobotRunning] = useState(true);
   const [robotPartsInfo, setRobotPartsInfo] = useState<Array<{ name: string; massG: number }>>([]);
+  const [robotLabels, setRobotLabels] = useState<Array<{ id: string; label: string }>>([]);
+  const [showRobotLabels, setShowRobotLabels] = useState(true);
+  const [robotFullscreen, setRobotFullscreen] = useState(false);
   const [robotWebglError, setRobotWebglError] = useState<string | null>(null);
   const [robotRetryNonce, setRobotRetryNonce] = useState(0);
   const robotMountRef = useRef<HTMLDivElement | null>(null);
+  const robotLabelElsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const showRobotLabelsRef = useRef(showRobotLabels);
   const robotExplodeRef = useRef(robotExplode);
   const robotRunningRef = useRef(robotRunning);
   robotExplodeRef.current = robotExplode;
   robotRunningRef.current = robotRunning;
+  showRobotLabelsRef.current = showRobotLabels;
 
   useEffect(() => {
     if (activeTab !== 'robot_builder') return;
     const built = buildMonochromeRobotGroup(archetype);
     setRobotPartsInfo(built.partSpecs.map((p) => ({ name: p.name, massG: p.massG })));
+    const robotLabelAnchors: Array<{ id: string; label: string; obj: THREE.Object3D }> = [];
+    built.group.children.forEach((child, idx) => {
+      const label = child.userData.partLabel as string | undefined;
+      if (label && robotLabelAnchors.length < 8) {
+        robotLabelAnchors.push({ id: `r_${idx}`, label, obj: child });
+      }
+    });
+    setRobotLabels(robotLabelAnchors.map(({ id, label }) => ({ id, label })));
 
     const container = robotMountRef.current;
     if (!container) {
@@ -393,6 +411,20 @@ export function RoboticsEngineeringV40View() {
 
       controls.update();
       renderer.render(scene, camera);
+
+      const lw = Math.max(1, container.clientWidth);
+      const lh = Math.max(1, container.clientHeight);
+      for (const anchor of robotLabelAnchors) {
+        updateProjectedLabelEl(
+          robotLabelElsRef.current[anchor.id],
+          anchor.obj,
+          camera,
+          lw,
+          lh,
+          showRobotLabelsRef.current,
+          0.52,
+        );
+      }
     };
     animate();
 
@@ -686,13 +718,18 @@ export function RoboticsEngineeringV40View() {
   const [sunTeeth, setSunTeeth] = useState(12);
   const [ringTeeth, setRingTeeth] = useState(36);
   const [gearExplode, setGearExplode] = useState(0);
+  const [showGearLabels, setShowGearLabels] = useState(true);
+  const [gearFullscreen, setGearFullscreen] = useState(false);
   const [gearWebglError, setGearWebglError] = useState<string | null>(null);
   const [gearRetryNonce, setGearRetryNonce] = useState(0);
   const gearMountRef = useRef<HTMLDivElement | null>(null);
+  const gearLabelElsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const showGearLabelsRef = useRef(showGearLabels);
   const gearInputRpmRef = useRef(gearInputRpm);
   const gearExplodeRef = useRef(gearExplode);
   gearInputRpmRef.current = gearInputRpm;
   gearExplodeRef.current = gearExplode;
+  showGearLabelsRef.current = showGearLabels;
 
   const gearRatio = 1 + ringTeeth / Math.max(6, sunTeeth);
   const carrierRpm = gearInputRpm / gearRatio;
@@ -770,6 +807,13 @@ export function RoboticsEngineeringV40View() {
 
     scene.add(assembly);
 
+    const gearLabelAnchors: Array<{ id: string; obj: THREE.Object3D }> = [
+      { id: 'sun', obj: sunGear },
+      { id: 'planet', obj: planetGears[0] },
+      { id: 'carrier', obj: carrierPlate },
+      { id: 'ring', obj: ringHousing },
+    ];
+
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
 
@@ -810,6 +854,20 @@ export function RoboticsEngineeringV40View() {
 
       controls.update();
       renderer.render(scene, camera);
+
+      const lw = Math.max(1, container.clientWidth);
+      const lh = Math.max(1, container.clientHeight);
+      for (const anchor of gearLabelAnchors) {
+        updateProjectedLabelEl(
+          gearLabelElsRef.current[anchor.id],
+          anchor.obj,
+          camera,
+          lw,
+          lh,
+          showGearLabelsRef.current,
+          0.55,
+        );
+      }
     };
     animate();
 
@@ -974,8 +1032,44 @@ export function RoboticsEngineeringV40View() {
                 {robotRunning ? 'Pause Kinematics' : 'Run Kinematics'}
               </button>
             </div>
-            <div className="relative h-[380px] w-full overflow-hidden rounded-lg border border-[#292929] bg-[#111111]">
+            <div
+              className={`w-full overflow-hidden bg-[#111111] ${
+                robotFullscreen
+                  ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+                  : 'relative h-[380px] rounded-lg border border-[#292929]'
+              }`}
+            >
               <div ref={robotMountRef} className="w-full h-full" />
+              {!robotWebglError && (
+                <>
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    {robotLabels.map((item) => (
+                      <div
+                        key={item.id}
+                        ref={(el) => {
+                          robotLabelElsRef.current[item.id] = el;
+                        }}
+                        style={{ opacity: 0 }}
+                        className="absolute top-0 left-0 whitespace-nowrap rounded-md border border-white/25 bg-[#0a0a0f]/90 px-2 py-0.5 text-[10px] font-medium text-white shadow-md transition-opacity duration-150"
+                      >
+                        {item.label}
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowRobotLabels((v) => !v)}
+                    className={`absolute top-2.5 right-14 z-10 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[10px] font-medium transition-colors ${
+                      showRobotLabels
+                        ? 'border-white/40 bg-white text-black'
+                        : 'border-white/20 bg-[#0a0a0f]/90 text-white/80 hover:text-white'
+                    }`}
+                  >
+                    <Tag className="h-3 w-3" />
+                    Labels
+                  </button>
+                </>
+              )}
               {robotWebglError && (
                 <div className="absolute inset-0 z-10">
                   <WebGLFallbackView
@@ -998,6 +1092,33 @@ export function RoboticsEngineeringV40View() {
                   />
                 </div>
               )}
+              <ViewportFullscreenHud
+                isFullscreen={robotFullscreen}
+                onToggleFullscreen={() => setRobotFullscreen((f) => !f)}
+                fullscreenPositionClass="top-2.5 right-2.5"
+                toolsPositionClass="bottom-3 right-3"
+                title="Robot Builder Tools"
+                showLabels={showRobotLabels}
+                onToggleLabels={() => setShowRobotLabels((v) => !v)}
+                autoRotate={robotRunning}
+                onToggleAutoRotate={() => setRobotRunning((r) => !r)}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                    <span>Explode Assembly</span>
+                    <span className="font-mono text-white">{Math.round(robotExplode * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.02}
+                    value={robotExplode}
+                    onChange={(e) => setRobotExplode(Number(e.target.value))}
+                    className="w-full accent-violet-500"
+                  />
+                </div>
+              </ViewportFullscreenHud>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
               <label className="flex flex-1 items-center gap-3 text-xs text-[#D0D0D0]">
@@ -1638,8 +1759,49 @@ export function RoboticsEngineeringV40View() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <div className="lg:col-span-2 rounded-xl border border-[#292929] bg-[#111111] p-4">
             <h2 className="mb-3 text-sm font-semibold text-white">3D Planetary Gearbox Assembly</h2>
-            <div className="relative h-[360px] w-full overflow-hidden rounded-lg border border-[#292929] bg-[#111111]">
+            <div
+              className={`w-full overflow-hidden bg-[#111111] ${
+                gearFullscreen
+                  ? 'fixed inset-0 z-[70] w-screen h-dvh rounded-none border-0'
+                  : 'relative h-[360px] rounded-lg border border-[#292929]'
+              }`}
+            >
               <div ref={gearMountRef} className="w-full h-full" />
+              {!gearWebglError && (
+                <>
+                  <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    {[
+                      { id: 'sun', label: `Sun Gear (${sunTeeth}T)` },
+                      { id: 'planet', label: 'Planet Gear (10T)' },
+                      { id: 'carrier', label: 'Carrier Plate' },
+                      { id: 'ring', label: `Ring Housing (${ringTeeth}T)` },
+                    ].map((item) => (
+                      <div
+                        key={item.id}
+                        ref={(el) => {
+                          gearLabelElsRef.current[item.id] = el;
+                        }}
+                        style={{ opacity: 0 }}
+                        className="absolute top-0 left-0 whitespace-nowrap rounded-md border border-white/25 bg-[#0a0a0f]/90 px-2 py-0.5 text-[10px] font-medium text-white shadow-md transition-opacity duration-150"
+                      >
+                        {item.label}
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowGearLabels((v) => !v)}
+                    className={`absolute top-2.5 right-14 z-10 inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[10px] font-medium transition-colors ${
+                      showGearLabels
+                        ? 'border-white/40 bg-white text-black'
+                        : 'border-white/20 bg-[#0a0a0f]/90 text-white/80 hover:text-white'
+                    }`}
+                  >
+                    <Tag className="h-3 w-3" />
+                    Labels
+                  </button>
+                </>
+              )}
               {gearWebglError && (
                 <div className="absolute inset-0 z-10">
                   <WebGLFallbackView
@@ -1656,6 +1818,45 @@ export function RoboticsEngineeringV40View() {
                   />
                 </div>
               )}
+              <ViewportFullscreenHud
+                isFullscreen={gearFullscreen}
+                onToggleFullscreen={() => setGearFullscreen((f) => !f)}
+                fullscreenPositionClass="top-2.5 right-2.5"
+                toolsPositionClass="bottom-3 right-3"
+                title="Gearbox Adjustments & Tools"
+                showLabels={showGearLabels}
+                onToggleLabels={() => setShowGearLabels((v) => !v)}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                    <span>Input Sun RPM</span>
+                    <span className="font-mono text-white">{gearInputRpm} RPM</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={180}
+                    value={gearInputRpm}
+                    onChange={(e) => setGearInputRpm(Number(e.target.value))}
+                    className="w-full accent-violet-500"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[11px] text-zinc-300">
+                    <span>Axial Explode</span>
+                    <span className="font-mono text-white">{Math.round(gearExplode * 100)}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={gearExplode}
+                    onChange={(e) => setGearExplode(Number(e.target.value))}
+                    className="w-full accent-violet-500"
+                  />
+                </div>
+              </ViewportFullscreenHud>
             </div>
           </div>
           <div className="rounded-xl border border-[#292929] bg-[#181818] p-5 space-y-4 text-xs">

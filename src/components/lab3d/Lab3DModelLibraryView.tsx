@@ -21,9 +21,11 @@ import {
   MicOff,
   Search,
   Sparkles,
+  Tag,
   Upload,
   X,
 } from 'lucide-react';
+import { extractMeshLabelAnchors, updateProjectedLabelEl } from '../../lib/lab3dLabels';
 import {
   LAB_3D_MODELS,
   LAB_SUBJECTS,
@@ -49,6 +51,7 @@ import { Cc0AssetLibraryPanel } from './Cc0AssetLibraryPanel';
 import { SmartModelInspector } from './SmartModelInspector';
 import { Master3DQueueDashboard } from './Master3DQueueDashboard';
 import { RealisticHeart3DView } from './RealisticHeart3DView';
+import { ViewportFullscreenHud } from './ViewportFullscreenHud';
 import {
   attachWebGLContextListeners,
   createSafeRoomEnvironment,
@@ -130,9 +133,16 @@ function CustomGltfInspector({
 }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [wireframe, setWireframe] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
+  const [partLabels, setPartLabels] = useState<Array<{ id: string; label: string }>>([]);
   const [stats, setStats] = useState<CustomModelStats | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const loadedGroupRef = useRef<THREE.Object3D | null>(null);
+  const labelAnchorsRef = useRef<Array<{ id: string; label: string; mesh: THREE.Object3D }>>([]);
+  const labelElsRef = useRef<Record<string, HTMLDivElement | null>>({});
+  const showLabelsRef = useRef(showLabels);
+  showLabelsRef.current = showLabels;
 
   useEffect(() => {
     const group = loadedGroupRef.current;
@@ -215,6 +225,9 @@ function CustomGltfInspector({
           root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
           scene.add(root);
           loadedGroupRef.current = root;
+          const anchors = extractMeshLabelAnchors(root, 8);
+          labelAnchorsRef.current = anchors;
+          setPartLabels(anchors.map(({ id, label }) => ({ id, label })));
 
           let meshes = 0;
           let triangles = 0;
@@ -269,6 +282,19 @@ function CustomGltfInspector({
       rafId = requestAnimationFrame(tick);
       controls.update();
       renderer.render(scene, camera);
+      const cw = el.clientWidth || 640;
+      const ch = el.clientHeight || 420;
+      const anchors = labelAnchorsRef.current;
+      for (let i = 0; i < anchors.length; i++) {
+        updateProjectedLabelEl(
+          labelElsRef.current[anchors[i].id],
+          anchors[i].mesh,
+          camera,
+          cw,
+          ch,
+          showLabelsRef.current,
+        );
+      }
     };
     tick();
 
@@ -320,6 +346,19 @@ function CustomGltfInspector({
           </button>
           <button
             type="button"
+            onClick={() => setShowLabels((v) => !v)}
+            aria-pressed={showLabels}
+            className={`px-2 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 border ${
+              showLabels
+                ? 'border-[#7C3AED] bg-[#7C3AED] text-white'
+                : 'border-[var(--border-hairline)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <Tag className="w-3 h-3" />
+            Labels
+          </button>
+          <button
+            type="button"
             onClick={onClose}
             className="p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)]"
           >
@@ -331,7 +370,39 @@ function CustomGltfInspector({
       {error ? (
         <div className="p-6 text-center text-xs text-[var(--text-secondary)]">{error}</div>
       ) : (
-        <div ref={hostRef} className="w-full h-[380px] relative" />
+        <div
+          className={`w-full overflow-hidden bg-[#0a0a0f] ${
+            isFullscreen ? 'fixed inset-0 z-[70] w-screen h-dvh' : 'h-[380px] relative'
+          }`}
+        >
+          <div ref={hostRef} className="w-full h-full" />
+          <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+            {partLabels.map((lbl) => (
+              <div
+                key={lbl.id}
+                ref={(node) => {
+                  labelElsRef.current[lbl.id] = node;
+                }}
+                style={{ opacity: 0, left: 0, top: 0 }}
+                className="pointer-events-none absolute inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#0a0a0f]/90 border border-white/20 text-[10px] font-medium text-white whitespace-nowrap shadow-md transition-opacity duration-150"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                {lbl.label}
+              </div>
+            ))}
+          </div>
+          <ViewportFullscreenHud
+            isFullscreen={isFullscreen}
+            onToggleFullscreen={() => setIsFullscreen((f) => !f)}
+            fullscreenPositionClass="top-2.5 right-2.5"
+            toolsPositionClass="bottom-3 right-3"
+            title="GLTF Inspector Tools"
+            showLabels={showLabels}
+            onToggleLabels={() => setShowLabels((v) => !v)}
+            wireframe={wireframe}
+            onToggleWireframe={() => setWireframe((w) => !w)}
+          />
+        </div>
       )}
     </div>
   );
