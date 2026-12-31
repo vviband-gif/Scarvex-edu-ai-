@@ -9,7 +9,8 @@ WORKDIR /app
 
 # Copy dependency manifest first for better layer caching
 COPY package.json ./
-RUN npm install --no-audit --no-fund
+# Install full deps for Vite build (legacy-peer-deps avoids npm 11 ERESOLVE on @typescript-eslint's TS <6.1 peer bound)
+RUN npm install --include=dev --legacy-peer-deps --no-audit --no-fund
 
 # Copy SCARVEX EDU AI source files (nested subprojects excluded via .dockerignore)
 COPY . .
