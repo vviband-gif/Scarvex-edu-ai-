@@ -19,6 +19,7 @@ COPY packages/db/package.json ./packages/db/
 COPY packages/core/package.json ./packages/core/
 COPY packages/merchant-sdk/package.json ./packages/merchant-sdk/
 COPY packages/observer-sdk/package.json ./packages/observer-sdk/
+COPY packages/youpi-mcp/package.json ./packages/youpi-mcp/
 COPY apps/payment-api/package.json ./apps/payment-api/
 COPY apps/checkout-portal/package.json ./apps/checkout-portal/
 COPY apps/merchant-admin/package.json ./apps/merchant-admin/
