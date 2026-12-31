@@ -130,27 +130,35 @@ export function createCorsMiddleware() {
 export function createSecurityHeadersMiddleware() {
   const isProd = process.env.NODE_ENV === 'production';
   const enforceDenyFrame = String(process.env.ENFORCE_DENY_FRAME || '').toLowerCase() === 'true';
-
+  const allowYoupiLocalhost = String(process.env.YOUPI_ALLOW_LOCALHOST || '').trim().toLowerCase() === 'true';
   const youpiOrigins = new Set<string>();
-  const allowLocalYoupi = String(process.env.YOUPI_ALLOW_LOCALHOST || '').toLowerCase() === 'true';
-  for (const key of ['YOUPI_CHECKOUT_URL', 'YOUPI_API_URL']) {
-    const raw = (process.env[key] || '').trim();
+  for (const envKey of ['YOUPI_CHECKOUT_URL', 'YOUPI_API_URL']) {
+    const raw = String(process.env[envKey] || '').trim();
     if (!raw) continue;
     try {
       const parsed = new URL(raw);
-      if (parsed.username || parsed.password) continue;
-      if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && allowLocalYoupi)) {
+      const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      const isMetadata =
+        host === 'metadata' ||
+        host === 'metadata.google.internal' ||
+        host.startsWith('169.254.') ||
+        host.startsWith('fe80:');
+      const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+      if (isMetadata || parsed.username || parsed.password) continue;
+      if (parsed.protocol === 'https:' && !isLoopback) {
+        youpiOrigins.add(parsed.origin);
+      } else if (allowYoupiLocalhost && isLoopback && (parsed.protocol === 'http:' || parsed.protocol === 'https:')) {
         youpiOrigins.add(parsed.origin);
       }
     } catch {
-      // Ignore malformed env values
+      // ignore invalid URL
     }
   }
-  const youpiOriginSuffix = youpiOrigins.size > 0 ? ` ${Array.from(youpiOrigins).join(' ')}` : '';
+  const youpiOriginList = youpiOrigins.size > 0 ? ` ${Array.from(youpiOrigins).join(' ')}` : '';
 
   const scriptSrc = isProd
-    ? `script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://accounts.google.com${youpiOriginSuffix}`
-    : `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://accounts.google.com${youpiOriginSuffix}`;
+    ? `script-src 'self' 'unsafe-inline' https://apis.google.com https://www.gstatic.com https://accounts.google.com${youpiOriginList}`
+    : `script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com https://www.gstatic.com https://accounts.google.com${youpiOriginList}`;
   const frameAncestors = enforceDenyFrame
     ? "frame-ancestors 'none'"
     : "frame-ancestors 'self' https://aistudio.google.com https://*.google.com";
@@ -162,9 +170,9 @@ export function createSecurityHeadersMiddleware() {
     "font-src 'self' data:",
     "img-src 'self' data: blob: https:",
     "media-src 'self' data: blob: https:",
-    `connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://accounts.google.com https://api.openai.com https://openrouter.ai https://dl.polyhaven.org https://cdn.polyhaven.org https://api.polyhaven.com${youpiOriginSuffix}`,
+    `connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://accounts.google.com https://api.openai.com https://openrouter.ai https://dl.polyhaven.org https://cdn.polyhaven.org https://api.polyhaven.com${youpiOriginList}`,
     "worker-src 'self' blob:",
-    `frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.youtube-nocookie.com${youpiOriginSuffix}`,
+    `frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://www.youtube-nocookie.com${youpiOriginList}`,
     frameAncestors,
     "object-src 'none'",
     "base-uri 'self'",

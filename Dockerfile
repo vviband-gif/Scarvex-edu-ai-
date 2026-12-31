@@ -1,7 +1,7 @@
 # =============================================================================
 # SCARVEX EDU AI — Production Dockerfile (Vite SPA + Express TypeScript Server)
 # Ensures Fly.io / cloud deploys build SCARVEX EDU AI on port 3000 instead of
-# picking up nested subproject Dockerfiles (youpi-pg/Dockerfile, gpu-worker/).
+# picking up nested subproject Dockerfiles (e.g., gpu-worker/).
 # =============================================================================
 
 FROM node:24-alpine AS builder

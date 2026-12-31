@@ -1,1606 +1,1535 @@
-/**
- * SCARVEX EDU AI — YOUPI PG V2 Server-Side Payment Integration (INR / UPI)
- *
- * Implements the exact wire contract inspected from gxurav1710/YouPI-PG:
- * - POST ${YOUPI_API_URL}/api/v1/payments         (X-Merchant-Id, X-Merchant-Key, Idempotency-Key)
- * - GET  ${YOUPI_API_URL}/api/v1/payments/:id     (X-Merchant-Key for merchant-private fields)
- * - POST ${YOUPI_API_URL}/api/v1/checkout/:id/cancel
- * - POST /api/payment/webhook                     (raw body HMAC-SHA256, X-Gateway-Signature,
- *                                                  X-Gateway-Signature-V2, X-Gateway-Timestamp,
- *                                                  X-Gateway-Delivery-Id)
- *
- * CRITICAL SECURITY INVARIANTS:
- * 1. Merchant API key & webhook secret remain strictly server-side (never VITE_*).
- * 2. Client-supplied amounts are IGNORED — server looks up authoritative INR catalog prices.
- * 3. Frontend callbacks (youpi:payment:success, handler, returnUrl query params) are NEVER
- *    trusted as proof of payment.
- * 4. OBSERVED_SUCCESS, MANUAL_REVIEW, and COD/counter SUCCESS events NEVER unlock subscriptions.
- * 5. Subscriptions activate ONLY when:
- *    - HMAC-SHA256 signature validates against raw unparsed request bytes (timingSafeEqual)
- *    - Delivery timestamp is fresh & matches signed payload timestamp
- *    - Delivery ID has not been processed previously (idempotency ledger)
- *    - event === 'RECONCILED', settlementState === 'RECONCILED', method in ['UPI', 'MANUAL_UPI']
- *    - orderId, paymentId, amountPaise, and currency === 'INR' exactly match the stored order
- *    - Independent gateway re-check (GET /api/v1/payments/:id) confirms RECONCILED (unless
- *      explicitly disabled via YOUPI_REQUIRE_GATEWAY_RECHECK=false for isolated unit tests)
- * 6. Zero fabricated merchant keys, mock payments, or fake confirmations.
- */
-
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import type express from 'express';
 import { z } from 'zod';
-import { verifyFirebaseIdToken } from './serverConnect.ts';
 import { recordServerEvent } from './serverAdmin.ts';
+import { verifyFirebaseIdToken } from './serverConnect.ts';
 import { getClientIp, sanitizeErrorForClient } from './serverSecurity.ts';
-import { appendAuditLog, sanitizeLogString } from './serverSecurityPanel.ts';
+import { appendAuditLog, getAdminAllowlist } from './serverSecurityPanel.ts';
 
-// ---------------------------------------------------------------------------
-// Plans & Types
-// ---------------------------------------------------------------------------
+export type YoupiPlanId = 'scholar_monthly' | 'pro_yearly' | 'campus_pack';
 
-export interface ScarvexPaymentPlan {
-  id: string;
+export interface YoupiPlanDefinition {
+  id: YoupiPlanId;
   name: string;
-  subtitle: string;
+  tagline: string;
   amountRupees: string;
-  amountPaise: number;
+  amountPaise: string;
   currency: 'INR';
   durationDays: number;
-  billingLabel: string;
-  features: readonly string[];
+  features: string[];
 }
 
-export const SCARVEX_PAYMENT_PLANS: readonly ScarvexPaymentPlan[] = [
+export const YOUPI_PLANS: readonly YoupiPlanDefinition[] = [
   {
-    id: 'scarvex_pro_monthly',
-    name: 'SCARVEX Pro Monthly',
-    subtitle: 'Full AI Tutor, AR/VR Labs & Export Suite',
+    id: 'scholar_monthly',
+    name: 'Scholar Monthly',
+    tagline: 'Focused monthly exam prep with full study tools',
     amountRupees: '200.00',
-    amountPaise: 20000,
+    amountPaise: '20000',
     currency: 'INR',
     durationDays: 30,
-    billingLabel: 'per month',
     features: [
-      'Priority AI Tutor & Deep Reasoning Study Modes',
-      'Full 3D / AR / VR Science & Engineering Labs',
-      'Unlimited PDF Workspaces & Exam Packs',
-      '30-day access · manual UPI renewal (no auto-debit)',
+      '30-day verified UPI access',
+      'Full AI Tutor & Doubt Solver allowance',
+      'Unlimited PDF notes & mock tests',
     ],
   },
   {
-    id: 'scarvex_pro_yearly',
-    name: 'SCARVEX Pro Yearly',
-    subtitle: 'Best value for full academic year',
+    id: 'pro_yearly',
+    name: 'Pro Annual',
+    tagline: 'Best value for year-round academic excellence',
     amountRupees: '1999.00',
-    amountPaise: 199900,
+    amountPaise: '199900',
     currency: 'INR',
     durationDays: 365,
-    billingLabel: 'per year',
     features: [
-      'Everything in SCARVEX Pro Monthly',
-      'Save 17% compared to monthly billing',
-      'Priority Lab & Notebook Generation',
-      '365-day access · verified INR receipt & UTR history',
+      '365-day verified UPI access',
+      'Priority AI tutoring & 3D/AR science labs',
+      'Downloadable certificates & analytics export',
     ],
   },
   {
-    id: 'scarvex_campus_pack',
-    name: 'SCARVEX Campus Cohort',
-    subtitle: 'Educator & small study-group workspace',
+    id: 'campus_pack',
+    name: 'Campus Pack',
+    tagline: 'Extended workspace quota for teams & study groups',
     amountRupees: '4999.00',
-    amountPaise: 499900,
+    amountPaise: '499900',
     currency: 'INR',
     durationDays: 365,
-    billingLabel: 'per year',
     features: [
-      'Shared cohort study packs & live lab templates',
-      'Verified educator quiz & paper-correction toolkit',
-      'Dedicated reconciliation & invoice reference',
-      '365-day access · manual bank-verified activation',
+      '365-day extended access tier',
+      'Expanded group room & study notebook quotas',
+      'Dedicated audit receipts & invoice history',
     ],
   },
 ] as const;
 
-export function findPaymentPlan(planId: string): ScarvexPaymentPlan | null {
-  const key = String(planId || '').trim();
-  return SCARVEX_PAYMENT_PLANS.find((p) => p.id === key) || null;
-}
+export const YOUPI_PLAN_MAP = new Map<YoupiPlanId, YoupiPlanDefinition>(
+  YOUPI_PLANS.map((p) => [p.id, p]),
+);
 
-export type YoupiPublicOutcome =
-  | 'INITIATED'
-  | 'ACTIVE'
-  | 'QUEUED'
+export type OrderStatus =
+  | 'CREATED'
+  | 'PENDING'
   | 'PROCESSING'
   | 'OBSERVED_SUCCESS'
-  | 'RECONCILED'
   | 'MANUAL_REVIEW'
-  | 'SUCCESS'
+  | 'HOLD_MISMATCH'
+  | 'RECONCILED'
   | 'FAILED'
   | 'EXPIRED'
-  | 'CANCELLED';
+  | 'CANCELLED'
+  | 'COD_NOT_ACCEPTED';
 
 export interface YoupiOrderRecord {
   orderId: string;
-  paymentId: string | null;
   userId: string;
   userEmail: string;
-  planId: string;
+  planId: YoupiPlanId;
   planName: string;
-  durationDays: number;
   amountRupees: string;
-  amountPaise: number;
+  amountPaise: string;
   currency: 'INR';
-  method: string;
-  status: string;
-  settlementState: string;
-  verificationLevel: number;
-  verificationTag: string;
-  utr: string;
-  checkoutUrl: string;
-  returnUrl: string;
+  durationDays: number;
+  status: OrderStatus;
+  paymentId: string | null;
+  checkoutUrl: string | null;
+  method: string | null;
+  utr: string | null;
+  gatewayStatus: string | null;
+  settlementState: string | null;
   idempotencyKey: string;
-  subscriptionActivated: boolean;
-  gatewayVerifiedAt: string | null;
-  reconciledBy: string | null;
-  reconciliationNote: string;
-  lastEventAction: string;
+  holdReason: string | null;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface YoupiWebhookEventRecord {
-  deliveryId: string;
-  eventType: string;
-  paymentId: string;
-  orderId: string;
-  amountPaise: number;
-  currency: string;
-  method: string;
-  settlementState: string;
-  utr: string;
-  signatureValid: boolean;
-  gatewayTimestamp: number | null;
-  actionTaken: string;
-  receivedAt: string;
+  reconciledAt: string | null;
+  lastCheckedAt: string | null;
 }
 
 export interface YoupiSubscriptionRecord {
   userId: string;
-  planId: string;
+  userEmail: string;
+  planId: YoupiPlanId;
   planName: string;
-  status: 'active' | 'expired';
-  lastOrderId: string;
-  lastPaymentId: string;
-  lastUtr: string;
-  startsAt: string;
+  status: 'ACTIVE' | 'EXPIRED';
+  orderId: string;
+  paymentId: string;
+  amountPaise: string;
+  currency: 'INR';
+  activatedAt: string;
   expiresAt: string;
   updatedAt: string;
 }
 
-interface YoupiPersistedState {
+interface YoupiWebhookDeliveryRecord {
+  deliveryId: string;
+  event: string;
+  orderId: string | null;
+  paymentId: string | null;
+  receivedAt: string;
+  outcome: string;
+}
+
+interface YoupiStoreState {
   orders: Record<string, YoupiOrderRecord>;
-  webhooks: Record<string, YoupiWebhookEventRecord>;
   subscriptions: Record<string, YoupiSubscriptionRecord>;
-  failedWebhookSignatures: number;
+  deliveries: Record<string, YoupiWebhookDeliveryRecord>;
+  idempotencyIndex: Record<string, string>;
 }
 
-// ---------------------------------------------------------------------------
-// Configuration & Safe URL Validation
-// ---------------------------------------------------------------------------
+const DEFAULT_DATA_DIR = path.resolve(process.cwd(), '.data', 'youpi');
+const DEFAULT_WEBHOOK_TOLERANCE_MS = 2 * 60 * 60 * 1000;
+const MAX_DELIVERIES_RETAINED = 2000;
+const GATEWAY_TIMEOUT_MS = 12_000;
 
-export interface YoupiRuntimeConfig {
-  apiUrl: string;
-  checkoutUrl: string;
-  sdkScriptUrl: string;
-  merchantId: string;
-  apiKey: string;
-  webhookSecret: string;
-  returnUrl: string;
-  toleranceMs: number;
-  allowLocalhost: boolean;
-  requireGatewayRecheck: boolean;
-  isConfiguredForCheckout: boolean;
-  isConfiguredForWebhooks: boolean;
-  missingKeys: string[];
+const CREATE_ORDER_SCHEMA = z.object({
+  planId: z.enum(['scholar_monthly', 'pro_yearly', 'campus_pack']),
+  idempotencyKey: z.string().trim().min(8).max(120).optional(),
+  returnUrl: z.string().trim().max(500).optional(),
+});
+
+const ORDER_ID_SCHEMA = z.string().trim().regex(/^[a-zA-Z0-9_-]{6,80}$/);
+
+function isLoopbackHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  return h === 'localhost' || h === '127.0.0.1' || h === '::1';
 }
 
-function isCloudMetadataHostname(hostname: string): boolean {
-  const h = hostname.trim().toLowerCase();
-  return h === '169.254.169.254' || h === 'metadata.google.internal' || h.startsWith('169.254.');
-}
-
-function isPrivateOrLocalHostname(hostname: string): boolean {
-  const h = hostname.trim().toLowerCase();
-  if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '0.0.0.0') return true;
-  if (isCloudMetadataHostname(h)) return true;
-  if (/^10\./.test(h) || /^192\.168\./.test(h)) return true;
-  if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return true;
+function isMetadataOrLinkLocalHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    h === 'metadata' ||
+    h === 'metadata.google.internal' ||
+    h.endsWith('.metadata.google.internal') ||
+    h === '169.254.169.254' ||
+    h.startsWith('169.254.') ||
+    h === '::ffff:169.254.169.254' ||
+    h.startsWith('::ffff:169.254.') ||
+    h.startsWith('fe80:')
+  ) {
+    return true;
+  }
   return false;
 }
 
-export function validateGatewayOrigin(rawUrl: string, allowLocalhost: boolean): string | null {
-  const trimmed = String(rawUrl || '').trim();
-  if (!trimmed) return null;
+function isPrivateIpv4(ip: string): boolean {
+  const parts = ip.split('.').map((n) => Number(n));
+  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  const [a, b] = parts;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a >= 224) return true;
+  return false;
+}
+
+function isPrivateIp(ip: string): boolean {
+  const clean = ip.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const ver = net.isIP(clean);
+  if (ver === 4) return isPrivateIpv4(clean);
+  if (ver === 6) {
+    if (clean === '::' || clean === '::1') return true;
+    if (clean.startsWith('::ffff:')) {
+      const mapped = clean.slice('::ffff:'.length);
+      return net.isIP(mapped) === 4 ? isPrivateIpv4(mapped) : true;
+    }
+    if (clean.startsWith('fe80:') || clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('ff')) {
+      return true;
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Validates a configured YouPI-PG API or checkout URL.
+ * Unconditionally blocks cloud metadata / link-local endpoints (169.254.*, metadata.google.internal)
+ * even when allowLocalhost is true.
+ */
+export function validateGatewayOrigin(
+  raw: string | undefined,
+  allowLocalhost = false,
+): { ok: true; origin: string; url: URL } | { ok: false; error: string } {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return { ok: false, error: 'URL is not configured.' };
+
   let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
+    return { ok: false, error: 'URL format is invalid.' };
+  }
+
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'Embedded credentials are not permitted in gateway URLs.' };
+  }
+
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || /^0x[0-9a-f]+$/i.test(host) || /^\d+$/.test(host)) {
+    return { ok: false, error: 'Invalid gateway hostname.' };
+  }
+
+  // Cloud metadata & link-local endpoints are ALWAYS blocked regardless of allowLocalhost.
+  if (isMetadataOrLinkLocalHost(host)) {
+    return { ok: false, error: 'Link-local and cloud metadata addresses are unconditionally blocked.' };
+  }
+
+  const loopback = isLoopbackHost(host);
+  if (allowLocalhost && loopback) {
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { ok: false, error: 'Gateway URL must use HTTP or HTTPS.' };
+    }
+    return { ok: true, origin: parsed.origin, url: parsed };
+  }
+
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'Gateway URL must use HTTPS in non-local environments.' };
+  }
+  if (loopback || host.endsWith('.local') || host.endsWith('.internal')) {
+    return { ok: false, error: 'Local or internal gateway hostnames are blocked.' };
+  }
+  if (net.isIP(host) && isPrivateIp(host)) {
+    return { ok: false, error: 'Private IP gateway addresses are blocked.' };
+  }
+
+  return { ok: true, origin: parsed.origin, url: parsed };
+}
+
+/**
+ * Parses an INR amount into exact integer paise (BigInt) without floating-point precision loss.
+ * Accepts rupee strings ("1999", "1999.00", "200.5"), numbers (200), or explicit minor-unit strings.
+ */
+export function parseInrAmountToPaise(
+  value: unknown,
+  options?: { isMinorUnits?: boolean },
+): bigint | null {
+  if (value === null || value === undefined) return null;
+
+  if (options?.isMinorUnits) {
+    if (typeof value === 'bigint') return value > 0n ? value : null;
+    if (typeof value === 'number') {
+      if (!Number.isSafeInteger(value) || value <= 0) return null;
+      return BigInt(value);
+    }
+    if (typeof value === 'string') {
+      const clean = value.trim();
+      if (!/^\d{1,18}$/.test(clean)) return null;
+      const parsed = BigInt(clean);
+      return parsed > 0n ? parsed : null;
+    }
     return null;
   }
-  if (parsed.username || parsed.password) return null;
-  if (isCloudMetadataHostname(parsed.hostname)) return null;
-  const isLocal = isPrivateOrLocalHostname(parsed.hostname);
-  if (isLocal && !allowLocalhost) return null;
-  if (parsed.protocol === 'https:') return parsed.origin;
-  if (parsed.protocol === 'http:' && isLocal && allowLocalhost) return parsed.origin;
-  return null;
+
+  const str = typeof value === 'number'
+    ? (Number.isFinite(value) ? value.toFixed(2) : '')
+    : (typeof value === 'string' ? value.trim() : '');
+  if (!str) return null;
+
+  const match = str.match(/^(\d{1,12})(?:\.(\d{1,2}))?$/);
+  if (!match) return null;
+  const rupees = BigInt(match[1]);
+  const fracRaw = match[2] || '';
+  const paisePart = BigInt(fracRaw.padEnd(2, '0'));
+  const total = rupees * 100n + paisePart;
+  return total > 0n ? total : null;
 }
 
-function validateReturnUrl(rawUrl: string, allowLocalhost: boolean): string {
-  const fallback = 'https://scarvexeduai.ai.studio/complete';
-  const trimmed = String(rawUrl || '').trim();
-  if (!trimmed) return fallback;
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.username || parsed.password) return fallback;
-    const isLocal = isPrivateOrLocalHostname(parsed.hostname);
-    if (parsed.protocol === 'https:' && (!isLocal || allowLocalhost)) {
-      return parsed.href;
-    }
-    if (parsed.protocol === 'http:' && isLocal && allowLocalhost) {
-      return parsed.href;
-    }
-    return fallback;
-  } catch {
-    return fallback;
-  }
+function timingSafeHexEqual(expectedHex: string, providedHex: string): boolean {
+  const exp = expectedHex.trim().toLowerCase();
+  const prov = providedHex.trim().toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(exp) || !/^[a-f0-9]{64}$/.test(prov)) return false;
+  return crypto.timingSafeEqual(Buffer.from(exp, 'hex'), Buffer.from(prov, 'hex'));
 }
 
-export function getYoupiConfig(env: NodeJS.ProcessEnv = process.env): YoupiRuntimeConfig {
-  const allowLocalhost = String(env.YOUPI_ALLOW_LOCALHOST || '').toLowerCase() === 'true';
-  const rawApiUrl = String(env.YOUPI_API_URL || '').trim();
-  const rawCheckoutUrl = String(env.YOUPI_CHECKOUT_URL || rawApiUrl).trim();
-  const apiUrl = validateGatewayOrigin(rawApiUrl, allowLocalhost) || '';
-  const checkoutUrl = validateGatewayOrigin(rawCheckoutUrl, allowLocalhost) || apiUrl;
-  const merchantId = String(env.YOUPI_MERCHANT_ID || '').trim();
-  const apiKey = String(env.YOUPI_MERCHANT_API_KEY || '').trim();
-  const webhookSecret = String(env.YOUPI_WEBHOOK_SECRET || '').trim();
-  const defaultAppBase = String(env.APP_URL || '').trim();
-  const derivedReturn =
-    defaultAppBase && /^https?:\/\//i.test(defaultAppBase) && !defaultAppBase.includes('MY_APP_URL')
-      ? `${defaultAppBase.replace(/\/+$/, '')}/complete`
-      : 'https://scarvexeduai.ai.studio/complete';
-  const returnUrl = validateReturnUrl(String(env.YOUPI_RETURN_URL || derivedReturn), allowLocalhost);
-  const tolRaw = Number(env.YOUPI_WEBHOOK_TOLERANCE_MS);
-  const toleranceMs = Number.isFinite(tolRaw) && tolRaw > 0 ? tolRaw : 2 * 60 * 60 * 1000;
-  const requireGatewayRecheck =
-    String(env.YOUPI_REQUIRE_GATEWAY_RECHECK ?? 'true').toLowerCase() !== 'false';
-
-  const missingKeys: string[] = [];
-  if (!apiUrl) missingKeys.push('YOUPI_API_URL');
-  if (!merchantId) missingKeys.push('YOUPI_MERCHANT_ID');
-  if (!apiKey) missingKeys.push('YOUPI_MERCHANT_API_KEY');
-  if (!webhookSecret) missingKeys.push('YOUPI_WEBHOOK_SECRET');
-
-  return {
-    apiUrl,
-    checkoutUrl,
-    sdkScriptUrl: checkoutUrl ? `${checkoutUrl}/youpi.js` : '',
-    merchantId,
-    apiKey,
-    webhookSecret,
-    returnUrl,
-    toleranceMs,
-    allowLocalhost,
-    requireGatewayRecheck,
-    isConfiguredForCheckout: Boolean(apiUrl && merchantId && apiKey),
-    isConfiguredForWebhooks: Boolean(webhookSecret),
-    missingKeys,
-  };
+function computeHmacSha256Hex(payload: string | Buffer, secret: string): string {
+  return crypto.createHmac('sha256', secret).update(payload).digest('hex');
 }
 
-// ---------------------------------------------------------------------------
-// Money, Signatures & Verification (Matches upstream packages/merchant-sdk)
-// ---------------------------------------------------------------------------
-
-export function toAmountPaise(value: string | number): number | null {
-  if (typeof value === 'number') {
-    if (!Number.isFinite(value) || value <= 0) return null;
-    return Math.round(value * 100);
-  }
-  const str = String(value || '').trim();
-  if (!/^\d+(?:\.\d{1,2})?$/.test(str)) return null;
-  const [rupees, frac = ''] = str.split('.');
-  const paise = Number(rupees) * 100 + Number(frac.padEnd(2, '0'));
-  return Number.isSafeInteger(paise) && paise > 0 ? paise : null;
+function extractSha256Signature(header: string | undefined): string | null {
+  if (!header || typeof header !== 'string') return null;
+  const trimmed = header.trim();
+  if (!trimmed.startsWith('sha256=')) return null;
+  const hex = trimmed.slice('sha256='.length).trim();
+  return /^[a-f0-9]{64}$/i.test(hex) ? hex.toLowerCase() : null;
 }
 
-function timingSafeHexEquals(expectedHex: string, providedHex: string): boolean {
-  const a = Buffer.from(expectedHex.trim().toLowerCase(), 'utf8');
-  const b = Buffer.from(providedHex.trim().toLowerCase(), 'utf8');
-  if (a.length === 0 || a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
-
-export interface WebhookVerifyInput {
+export interface VerifyWebhookParams {
   rawBody: string;
-  signatureHeader: string;
+  signatureHeader?: string;
   signatureV2Header?: string;
   timestampHeader?: string;
   deliveryIdHeader?: string;
-  secret: string;
+  webhookSecret: string;
   toleranceMs?: number;
   nowMs?: number;
 }
 
-export interface ParsedYoupiWebhookPayload {
-  event: string;
-  deliveryId?: string;
-  timestamp?: number;
-  paymentId: string;
-  orderId: string;
-  attemptId?: string;
-  amount: string;
-  amountPaise: number;
-  currency: string;
-  method: string;
-  utr?: string;
-  verificationTag?: string;
-  verificationLevel?: number;
-  settlementState?: string;
-  completedAt?: string;
-  metadata?: Record<string, unknown>;
-}
-
-const webhookPayloadSchema = z.object({
-  event: z.string().min(1).max(40),
-  deliveryId: z.string().min(1).max(160).optional(),
-  timestamp: z.union([z.number(), z.string()]).optional(),
-  paymentId: z.string().min(1).max(160),
-  orderId: z.string().min(1).max(120),
-  attemptId: z.string().max(160).optional(),
-  amount: z.union([z.string(), z.number()]).transform((v) => String(v)),
-  amountPaise: z.union([z.number(), z.string()]).transform((v) => Number(v)),
-  currency: z.string().min(1).max(8),
-  method: z.string().min(1).max(40),
-  utr: z.string().max(80).optional(),
-  verificationTag: z.string().max(80).optional(),
-  verificationLevel: z.number().int().min(0).max(10).optional(),
-  settlementState: z.string().max(40).optional(),
-  completedAt: z.string().max(80).optional(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
-});
+export type VerifyWebhookResult =
+  | {
+      ok: true;
+      payload: Record<string, unknown>;
+      deliveryId: string;
+      event: string;
+      signatureVersion: 'v1' | 'v2' | 'both';
+    }
+  | {
+      ok: false;
+      reason: string;
+    };
 
 /**
- * Verifies an incoming YOUPI PG V2 webhook using the exact contract in
- * packages/core/src/webhook-engine.js and packages/merchant-sdk/src/client.js:
- * - Signature computed over raw unparsed request bytes with HMAC-SHA256
- * - Supports X-Gateway-Signature (`sha256=<hmac(rawBody)>`) and
- *   X-Gateway-Signature-V2 (`sha256=<hmac(timestamp.rawBody)>`)
- * - Constant-time comparison via crypto.timingSafeEqual
- * - Timestamp freshness & header/body equality replay protection
- * - Delivery-ID header/body equality check
+ * Cryptographically verifies incoming YouPI-PG webhook headers and raw unparsed body bytes.
+ * Supports both X-Gateway-Signature (sha256=HMAC(rawBody)) and X-Gateway-Signature-V2
+ * (sha256=HMAC(timestamp.rawBody)), with strict timing-safe comparison and timestamp window checks.
  */
-export function verifyYoupiWebhookSignature(input: WebhookVerifyInput): ParsedYoupiWebhookPayload {
-  const {
-    rawBody,
-    signatureHeader,
-    signatureV2Header = '',
-    timestampHeader = '',
-    deliveryIdHeader = '',
-    secret,
-    toleranceMs = 2 * 60 * 60 * 1000,
-    nowMs = Date.now(),
-  } = input;
+export function verifyYoupiWebhookSignature(params: VerifyWebhookParams): VerifyWebhookResult {
+  const secret = String(params.webhookSecret || '');
+  if (!secret) return { ok: false, reason: 'Webhook secret is not configured.' };
 
-  if (!secret) {
-    throw new Error('Webhook verification secret is not configured.');
-  }
-  if (!signatureHeader || !signatureHeader.startsWith('sha256=')) {
-    throw new Error('Invalid X-Gateway-Signature format. Expected sha256=<hex>.');
+  const rawBody = typeof params.rawBody === 'string' ? params.rawBody : '';
+  if (!rawBody) return { ok: false, reason: 'Empty webhook request body.' };
+
+  const sigV1 = extractSha256Signature(params.signatureHeader);
+  const sigV2 = extractSha256Signature(params.signatureV2Header);
+  if (!sigV1 && !sigV2) {
+    return { ok: false, reason: 'Missing or malformed sha256 webhook signature header.' };
   }
 
-  const providedSig = signatureHeader.slice('sha256='.length).trim();
-  const expectedRawSig = crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');
-  const expectedTsSig = timestampHeader
-    ? crypto.createHmac('sha256', secret).update(`${timestampHeader}.${rawBody}`, 'utf8').digest('hex')
-    : '';
+  const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+  const toleranceMs =
+    typeof params.toleranceMs === 'number' && Number.isFinite(params.toleranceMs) && params.toleranceMs > 0
+      ? params.toleranceMs
+      : DEFAULT_WEBHOOK_TOLERANCE_MS;
 
-  const matchesRaw = timingSafeHexEquals(expectedRawSig, providedSig);
-  const matchesTs = Boolean(expectedTsSig) && timingSafeHexEquals(expectedTsSig, providedSig);
-
-  if (!matchesRaw && !matchesTs) {
-    throw new Error('Webhook signature mismatch.');
-  }
-
-  if (signatureV2Header) {
-    if (!signatureV2Header.startsWith('sha256=') || !expectedTsSig) {
-      throw new Error('Invalid X-Gateway-Signature-V2 header.');
-    }
-    const providedV2 = signatureV2Header.slice('sha256='.length).trim();
-    if (!timingSafeHexEquals(expectedTsSig, providedV2)) {
-      throw new Error('Webhook V2 timestamped signature mismatch.');
-    }
-  }
-
-  let parsedRaw: unknown;
-  try {
-    parsedRaw = JSON.parse(rawBody);
-  } catch {
-    throw new Error('Webhook body is not valid JSON.');
-  }
-
-  const validated = webhookPayloadSchema.safeParse(parsedRaw);
-  if (!validated.success) {
-    throw new Error('Webhook payload failed schema validation.');
-  }
-  const payload = validated.data;
-
-  // Validate timestamp header freshness if present
-  if (timestampHeader) {
-    const tsNum = Number(timestampHeader);
+  const tsHeader = typeof params.timestampHeader === 'string' ? params.timestampHeader.trim() : '';
+  if (tsHeader) {
+    const tsNum = Number(tsHeader);
     if (!Number.isFinite(tsNum) || Math.abs(nowMs - tsNum) > toleranceMs) {
-      throw new Error('Webhook timestamp header is outside the allowed tolerance window.');
+      return { ok: false, reason: 'Webhook timestamp header is invalid or outside tolerance window.' };
+    }
+  } else if (sigV2 && !sigV1) {
+    return { ok: false, reason: 'X-Gateway-Timestamp header is required for Signature-V2 verification.' };
+  }
+
+  let v1Matched = false;
+  if (sigV1) {
+    const expectedV1 = computeHmacSha256Hex(rawBody, secret);
+    const expectedV1Ts = tsHeader ? computeHmacSha256Hex(`${tsHeader}.${rawBody}`, secret) : '';
+    v1Matched =
+      timingSafeHexEqual(expectedV1, sigV1) ||
+      (expectedV1Ts ? timingSafeHexEqual(expectedV1Ts, sigV1) : false);
+    if (!v1Matched) {
+      return { ok: false, reason: 'X-Gateway-Signature HMAC verification failed.' };
     }
   }
 
-  // Validate signed payload timestamp freshness and match with header
-  const bodyTs =
-    payload.timestamp !== undefined && payload.timestamp !== null
-      ? Number(payload.timestamp)
-      : null;
-
-  if (bodyTs !== null) {
-    if (!Number.isFinite(bodyTs) || Math.abs(nowMs - bodyTs) > toleranceMs) {
-      throw new Error('Webhook payload timestamp is outside the allowed tolerance window.');
+  let v2Matched = false;
+  if (sigV2) {
+    if (!tsHeader) {
+      return { ok: false, reason: 'X-Gateway-Timestamp is required to verify X-Gateway-Signature-V2.' };
     }
-    if (timestampHeader && String(timestampHeader).trim() !== String(payload.timestamp).trim()) {
-      throw new Error('Webhook timestamp header does not match signed payload timestamp.');
-    }
-  } else if (timestampHeader && !matchesTs && !signatureV2Header) {
-    throw new Error('Webhook timestamp header is not bound by signature.');
-  }
-
-  if (deliveryIdHeader && payload.deliveryId && deliveryIdHeader.trim() !== payload.deliveryId.trim()) {
-    throw new Error('Webhook deliveryId header does not match signed payload deliveryId.');
-  }
-
-  if (!Number.isFinite(payload.amountPaise) || payload.amountPaise <= 0) {
-    throw new Error('Webhook amountPaise must be a positive integer.');
-  }
-
-  return {
-    ...payload,
-    timestamp: bodyTs ?? undefined,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Atomic Persistent Store (.data/youpi/state.json — mirrors serverSecurityPanel)
-// ---------------------------------------------------------------------------
-
-const DEFAULT_DATA_DIR = path.resolve(process.cwd(), '.data', 'youpi');
-
-function createEmptyState(): YoupiPersistedState {
-  return {
-    orders: {},
-    webhooks: {},
-    subscriptions: {},
-    failedWebhookSignatures: 0,
-  };
-}
-
-export class YoupiPaymentStore {
-  private readonly filePath: string;
-  private state: YoupiPersistedState;
-
-  constructor(dataDir: string = DEFAULT_DATA_DIR) {
-    this.filePath = path.join(dataDir, 'state.json');
-    this.state = this.load();
-  }
-
-  private ensureDir(): void {
-    const dir = path.dirname(this.filePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const expectedV2 = computeHmacSha256Hex(`${tsHeader}.${rawBody}`, secret);
+    v2Matched = timingSafeHexEqual(expectedV2, sigV2);
+    if (!v2Matched) {
+      return { ok: false, reason: 'X-Gateway-Signature-V2 HMAC verification failed.' };
     }
   }
 
-  private load(): YoupiPersistedState {
-    try {
-      if (!fs.existsSync(this.filePath)) return createEmptyState();
-      const raw = fs.readFileSync(this.filePath, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<YoupiPersistedState>;
-      return {
-        orders: parsed.orders && typeof parsed.orders === 'object' ? parsed.orders : {},
-        webhooks: parsed.webhooks && typeof parsed.webhooks === 'object' ? parsed.webhooks : {},
-        subscriptions:
-          parsed.subscriptions && typeof parsed.subscriptions === 'object'
-            ? parsed.subscriptions
-            : {},
-        failedWebhookSignatures: Number(parsed.failedWebhookSignatures || 0),
-      };
-    } catch {
-      return createEmptyState();
-    }
-  }
-
-  private save(): void {
-    this.ensureDir();
-    const tmp = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(this.state, null, 2), { mode: 0o600 });
-    fs.renameSync(tmp, this.filePath);
-  }
-
-  createOrder(order: YoupiOrderRecord): YoupiOrderRecord {
-    this.state.orders[order.orderId] = order;
-    this.save();
-    return order;
-  }
-
-  getOrder(orderId: string): YoupiOrderRecord | null {
-    return this.state.orders[orderId] || null;
-  }
-
-  findOrderByPaymentId(paymentId: string): YoupiOrderRecord | null {
-    return Object.values(this.state.orders).find((o) => o.paymentId === paymentId) || null;
-  }
-
-  listOrdersForUser(userId: string): YoupiOrderRecord[] {
-    return Object.values(this.state.orders)
-      .filter((o) => o.userId === userId)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }
-
-  listAllOrders(limit = 100): YoupiOrderRecord[] {
-    return Object.values(this.state.orders)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, limit);
-  }
-
-  updateOrder(orderId: string, updater: (prev: YoupiOrderRecord) => YoupiOrderRecord): YoupiOrderRecord | null {
-    const prev = this.state.orders[orderId];
-    if (!prev) return null;
-    const next = updater(prev);
-    this.state.orders[orderId] = next;
-    this.save();
-    return next;
-  }
-
-  hasWebhookDelivery(deliveryId: string): boolean {
-    return Boolean(this.state.webhooks[deliveryId]);
-  }
-
-  recordWebhookEvent(evt: YoupiWebhookEventRecord): void {
-    this.state.webhooks[evt.deliveryId] = evt;
-    this.save();
-  }
-
-  listRecentWebhooks(limit = 50): YoupiWebhookEventRecord[] {
-    return Object.values(this.state.webhooks)
-      .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt))
-      .slice(0, limit);
-  }
-
-  incrementFailedSignatures(): void {
-    this.state.failedWebhookSignatures += 1;
-    this.save();
-  }
-
-  getFailedSignatureCount(): number {
-    return this.state.failedWebhookSignatures;
-  }
-
-  getSubscription(userId: string): YoupiSubscriptionRecord | null {
-    const sub = this.state.subscriptions[userId];
-    if (!sub) return null;
-    if (sub.status === 'active' && Date.parse(sub.expiresAt) <= Date.now()) {
-      return { ...sub, status: 'expired' };
-    }
-    return sub;
-  }
-
-  activateSubscriptionForOrder(order: YoupiOrderRecord, utr: string): YoupiSubscriptionRecord {
-    const nowMs = Date.now();
-    const existing = this.getSubscription(order.userId);
-    const baseMs =
-      existing && existing.status === 'active' && Date.parse(existing.expiresAt) > nowMs
-        ? Date.parse(existing.expiresAt)
-        : nowMs;
-    const expiresAt = new Date(baseMs + order.durationDays * 24 * 60 * 60 * 1000).toISOString();
-    const nowIso = new Date(nowMs).toISOString();
-    const sub: YoupiSubscriptionRecord = {
-      userId: order.userId,
-      planId: order.planId,
-      planName: order.planName,
-      status: 'active',
-      lastOrderId: order.orderId,
-      lastPaymentId: order.paymentId || '',
-      lastUtr: utr,
-      startsAt: existing && existing.status === 'active' ? existing.startsAt : nowIso,
-      expiresAt,
-      updatedAt: nowIso,
-    };
-    this.state.subscriptions[order.userId] = sub;
-    this.state.orders[order.orderId] = {
-      ...order,
-      subscriptionActivated: true,
-      status: 'RECONCILED',
-      settlementState: 'RECONCILED',
-      utr: utr || order.utr,
-      gatewayVerifiedAt: nowIso,
-      updatedAt: nowIso,
-    };
-    this.save();
-    return sub;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Gateway HTTP Client (Exact upstream API calls — no invented endpoints)
-// ---------------------------------------------------------------------------
-
-export interface YoupiCreateSessionResult {
-  paymentId: string;
-  orderId: string;
-  amount: string;
-  amountPaise: string;
-  currency: string;
-  status: string;
-  queuePosition?: number;
-  checkoutUrl: string;
-}
-
-export interface YoupiPaymentDetailsResult {
-  paymentId: string;
-  orderId: string;
-  amount: string;
-  amountPaise: string;
-  currency: string;
-  status: string;
-  settlementState?: string;
-  method: string;
-  completedAt?: string | null;
-  internalStatus?: string;
-  verificationLevel?: number;
-  verificationTag?: string;
-  utr?: string;
-  metadata?: Record<string, unknown>;
-}
-
-export interface YoupiHttpDeps {
-  fetchImpl?: typeof fetch;
-  getConfig?: () => YoupiRuntimeConfig;
-  store?: YoupiPaymentStore;
-}
-
-const RECONCILABLE_UPI_METHODS = new Set(['UPI', 'MANUAL_UPI']);
-const TERMINAL_NON_PAID_STATUSES = new Set(['FAILED', 'EXPIRED', 'CANCELLED']);
-
-async function callGatewayCreatePayment(
-  cfg: YoupiRuntimeConfig,
-  fetchImpl: typeof fetch,
-  params: {
-    orderId: string;
-    amount: string;
-    currency: 'INR';
-    returnUrl: string;
-    idempotencyKey: string;
-    metadata: Record<string, unknown>;
-  },
-): Promise<YoupiCreateSessionResult> {
-  const res = await fetchImpl(`${cfg.apiUrl}/api/v1/payments`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Merchant-Id': cfg.merchantId,
-      'X-Merchant-Key': cfg.apiKey,
-      'Idempotency-Key': params.idempotencyKey,
-    },
-    body: JSON.stringify({
-      orderId: params.orderId,
-      amount: params.amount,
-      currency: params.currency,
-      returnUrl: params.returnUrl,
-      metadata: params.metadata,
-    }),
-    signal: AbortSignal.timeout(12000),
-  });
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`Gateway create payment failed [HTTP ${res.status}]: ${text.slice(0, 200)}`);
-  }
-  const parsed = JSON.parse(text) as Partial<YoupiCreateSessionResult>;
-  if (!parsed.paymentId || !parsed.checkoutUrl) {
-    throw new Error('Gateway response missing paymentId or checkoutUrl.');
-  }
-  const safeCheckoutOrigin = validateGatewayOrigin(parsed.checkoutUrl, cfg.allowLocalhost);
-  if (!safeCheckoutOrigin) {
-    throw new Error('Gateway returned an invalid or disallowed checkoutUrl.');
-  }
-  return {
-    paymentId: String(parsed.paymentId),
-    orderId: String(parsed.orderId || params.orderId),
-    amount: String(parsed.amount || params.amount),
-    amountPaise: String(parsed.amountPaise || toAmountPaise(params.amount) || 0),
-    currency: String(parsed.currency || 'INR'),
-    status: String(parsed.status || 'INITIATED'),
-    queuePosition: typeof parsed.queuePosition === 'number' ? parsed.queuePosition : 0,
-    checkoutUrl: String(parsed.checkoutUrl),
-  };
-}
-
-async function callGatewayGetPayment(
-  cfg: YoupiRuntimeConfig,
-  fetchImpl: typeof fetch,
-  paymentId: string,
-): Promise<YoupiPaymentDetailsResult> {
-  const res = await fetchImpl(`${cfg.apiUrl}/api/v1/payments/${encodeURIComponent(paymentId)}`, {
-    method: 'GET',
-    headers: {
-      'X-Merchant-Key': cfg.apiKey,
-    },
-    signal: AbortSignal.timeout(10000),
-  });
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`Gateway get payment failed [HTTP ${res.status}]: ${text.slice(0, 200)}`);
-  }
-  return JSON.parse(text) as YoupiPaymentDetailsResult;
-}
-
-async function callGatewayCancelPayment(
-  cfg: YoupiRuntimeConfig,
-  fetchImpl: typeof fetch,
-  paymentId: string,
-): Promise<{ status: string }> {
-  const res = await fetchImpl(
-    `${cfg.apiUrl}/api/v1/checkout/${encodeURIComponent(paymentId)}/cancel`,
-    {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Merchant-Key': cfg.apiKey,
-      },
-      signal: AbortSignal.timeout(10000),
-    },
-  );
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`Gateway cancel failed [HTTP ${res.status}]: ${text.slice(0, 200)}`);
-  }
-  const parsed = JSON.parse(text) as { status?: string };
-  return { status: String(parsed.status || 'CANCELLED') };
-}
-
-// ---------------------------------------------------------------------------
-// Core Event Settlement Processor (Shared by Webhook + Tests + Recheck)
-// ---------------------------------------------------------------------------
-
-export interface ProcessWebhookOutcome {
-  httpStatus: number;
-  body: Record<string, unknown>;
-}
-
-export async function processYoupiWebhookEvent(params: {
-  rawBody: string;
-  signatureHeader: string;
-  signatureV2Header?: string;
-  timestampHeader?: string;
-  deliveryIdHeader?: string;
-  ip: string;
-  cfg: YoupiRuntimeConfig;
-  store: YoupiPaymentStore;
-  fetchImpl: typeof fetch;
-}): Promise<ProcessWebhookOutcome> {
-  const {
-    rawBody,
-    signatureHeader,
-    signatureV2Header,
-    timestampHeader,
-    deliveryIdHeader,
-    ip,
-    cfg,
-    store,
-    fetchImpl,
-  } = params;
-
-  if (!cfg.isConfiguredForWebhooks) {
-    return {
-      httpStatus: 503,
-      body: { error: 'YOUPI webhook secret is not configured on this server.' },
-    };
-  }
-
-  let event: ParsedYoupiWebhookPayload;
+  let parsed: unknown;
   try {
-    event = verifyYoupiWebhookSignature({
-      rawBody,
-      signatureHeader,
-      signatureV2Header,
-      timestampHeader,
-      deliveryIdHeader,
-      secret: cfg.webhookSecret,
-      toleranceMs: cfg.toleranceMs,
-    });
-  } catch (err) {
-    store.incrementFailedSignatures();
-    appendAuditLog({
-      adminId: 'youpi-webhook',
-      adminEmail: 'gateway@youpi',
-      ip,
-      action: 'PAYMENT_WEBHOOK_SIGNATURE_REJECTED',
-      targetResource: '/api/payment/webhook',
-      outcome: 'denied',
-      details: {
-        reason: sanitizeLogString(err instanceof Error ? err.message : String(err), 160),
-      },
-    });
-    return {
-      httpStatus: 400,
-      body: { error: 'Invalid webhook signature.' },
-    };
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return { ok: false, reason: 'Malformed webhook JSON payload.' };
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { ok: false, reason: 'Webhook payload must be a JSON object.' };
+  }
+
+  const payload = parsed as Record<string, unknown>;
+
+  if (payload.timestamp !== undefined && payload.timestamp !== null) {
+    const bodyTs = Number(payload.timestamp);
+    if (!Number.isFinite(bodyTs) || Math.abs(nowMs - bodyTs) > toleranceMs) {
+      return { ok: false, reason: 'Signed payload timestamp is outside tolerance window.' };
+    }
+    if (tsHeader && tsHeader !== String(payload.timestamp).trim()) {
+      return { ok: false, reason: 'Timestamp header does not match signed payload timestamp.' };
+    }
+  } else if (tsHeader && !v2Matched) {
+    const expectedTsSigned = computeHmacSha256Hex(`${tsHeader}.${rawBody}`, secret);
+    if (!sigV1 || !timingSafeHexEqual(expectedTsSigned, sigV1)) {
+      return { ok: false, reason: 'Timestamp header is not cryptographically bound to the payload.' };
+    }
+  }
+
+  const headerDeliveryId = typeof params.deliveryIdHeader === 'string' ? params.deliveryIdHeader.trim() : '';
+  const bodyDeliveryId = typeof payload.deliveryId === 'string' ? payload.deliveryId.trim() : '';
+  if (headerDeliveryId && bodyDeliveryId && headerDeliveryId !== bodyDeliveryId) {
+    return { ok: false, reason: 'deliveryId header does not match signed payload deliveryId.' };
   }
 
   const deliveryId =
-    deliveryIdHeader?.trim() ||
-    event.deliveryId?.trim() ||
-    crypto.createHash('sha256').update(rawBody).digest('hex');
+    headerDeliveryId ||
+    bodyDeliveryId ||
+    `sha256:${computeHmacSha256Hex(`${tsHeader}:${rawBody}`, 'youpi-dedup-ns').slice(0, 32)}`;
 
-  // Strict replay / duplicate delivery protection
-  if (store.hasWebhookDelivery(deliveryId)) {
-    return {
-      httpStatus: 200,
-      body: { received: true, duplicate: true, deliveryId },
-    };
-  }
-
-  const order = store.getOrder(event.orderId) || store.findOrderByPaymentId(event.paymentId);
-  if (!order) {
-    store.recordWebhookEvent({
-      deliveryId,
-      eventType: event.event,
-      paymentId: event.paymentId,
-      orderId: event.orderId,
-      amountPaise: event.amountPaise,
-      currency: event.currency,
-      method: event.method,
-      settlementState: event.settlementState || 'UNKNOWN',
-      utr: event.utr || '',
-      signatureValid: true,
-      gatewayTimestamp: event.timestamp ?? null,
-      actionTaken: 'ignored_unknown_order',
-      receivedAt: new Date().toISOString(),
-    });
-    return {
-      httpStatus: 200,
-      body: { received: true, action: 'ignored_unknown_order' },
-    };
-  }
-
-  // Validate paymentId binding if already assigned
-  if (order.paymentId && order.paymentId !== event.paymentId) {
-    store.recordWebhookEvent({
-      deliveryId,
-      eventType: event.event,
-      paymentId: event.paymentId,
-      orderId: order.orderId,
-      amountPaise: event.amountPaise,
-      currency: event.currency,
-      method: event.method,
-      settlementState: event.settlementState || 'UNKNOWN',
-      utr: event.utr || '',
-      signatureValid: true,
-      gatewayTimestamp: event.timestamp ?? null,
-      actionTaken: 'rejected_payment_id_mismatch',
-      receivedAt: new Date().toISOString(),
-    });
-    appendAuditLog({
-      adminId: 'youpi-webhook',
-      adminEmail: 'gateway@youpi',
-      ip,
-      action: 'PAYMENT_ID_MISMATCH',
-      targetResource: order.orderId,
-      outcome: 'denied',
-      details: { expected: order.paymentId, received: event.paymentId },
-    });
-    return {
-      httpStatus: 409,
-      body: { error: 'Payment ID mismatch.' },
-    };
-  }
-
-  // Strict currency and exact minor-unit amount validation
-  const eventCurrency = String(event.currency || '').toUpperCase();
-  if (eventCurrency !== 'INR' || Number(event.amountPaise) !== order.amountPaise) {
-    store.updateOrder(order.orderId, (prev) => ({
-      ...prev,
-      status: 'MANUAL_REVIEW',
-      settlementState: 'MANUAL_REVIEW',
-      lastEventAction: 'amount_or_currency_mismatch',
-      updatedAt: new Date().toISOString(),
-    }));
-    store.recordWebhookEvent({
-      deliveryId,
-      eventType: event.event,
-      paymentId: event.paymentId,
-      orderId: order.orderId,
-      amountPaise: event.amountPaise,
-      currency: eventCurrency,
-      method: event.method,
-      settlementState: event.settlementState || 'UNKNOWN',
-      utr: event.utr || '',
-      signatureValid: true,
-      gatewayTimestamp: event.timestamp ?? null,
-      actionTaken: 'held_amount_mismatch',
-      receivedAt: new Date().toISOString(),
-    });
-    appendAuditLog({
-      adminId: 'youpi-webhook',
-      adminEmail: 'gateway@youpi',
-      ip,
-      action: 'PAYMENT_AMOUNT_MISMATCH',
-      targetResource: order.orderId,
-      outcome: 'denied',
-      details: {
-        expectedPaise: order.amountPaise,
-        receivedPaise: Number(event.amountPaise),
-        currency: eventCurrency,
-      },
-    });
-    return {
-      httpStatus: 200,
-      body: { received: true, action: 'held_amount_mismatch' },
-    };
-  }
-
-  const normalizedEvent = String(event.event || '').toUpperCase();
-  const normalizedMethod = String(event.method || '').toUpperCase();
-  const normalizedSettlement = String(event.settlementState || '').toUpperCase();
-  const nowIso = new Date().toISOString();
-  let actionTaken = 'recorded';
-
-  if (normalizedEvent === 'OBSERVED_SUCCESS') {
-    // Bank/SMS alert matched — DO NOT fulfill or activate subscription.
-    if (!order.subscriptionActivated) {
-      store.updateOrder(order.orderId, (prev) => ({
-        ...prev,
-        paymentId: prev.paymentId || event.paymentId,
-        method: normalizedMethod,
-        status: 'OBSERVED_SUCCESS',
-        settlementState: 'NOT_RECONCILED',
-        verificationLevel: event.verificationLevel ?? prev.verificationLevel,
-        verificationTag: event.verificationTag || prev.verificationTag,
-        utr: event.utr || prev.utr,
-        lastEventAction: 'observed_pending_reconciliation',
-        updatedAt: nowIso,
-      }));
-    }
-    actionTaken = 'observed_pending_reconciliation';
-  } else if (normalizedEvent === 'MANUAL_REVIEW') {
-    // Hold order for manual review — DO NOT fulfill.
-    if (!order.subscriptionActivated) {
-      store.updateOrder(order.orderId, (prev) => ({
-        ...prev,
-        paymentId: prev.paymentId || event.paymentId,
-        method: normalizedMethod,
-        status: 'MANUAL_REVIEW',
-        settlementState: 'MANUAL_REVIEW',
-        utr: event.utr || prev.utr,
-        verificationTag: event.verificationTag || prev.verificationTag,
-        lastEventAction: 'held_manual_review',
-        updatedAt: nowIso,
-      }));
-    }
-    actionTaken = 'held_manual_review';
-  } else if (normalizedEvent === 'SUCCESS') {
-    // COD or counter order placed — NEVER treat as reconciled UPI settlement!
-    if (!order.subscriptionActivated) {
-      store.updateOrder(order.orderId, (prev) => ({
-        ...prev,
-        paymentId: prev.paymentId || event.paymentId,
-        method: normalizedMethod,
-        status: 'SUCCESS',
-        settlementState: 'NOT_BANK_SETTLEMENT',
-        lastEventAction: 'cod_or_counter_not_fulfilled',
-        updatedAt: nowIso,
-      }));
-    }
-    actionTaken = 'cod_or_counter_not_fulfilled';
-  } else if (normalizedEvent === 'RECONCILED') {
-    // ONLY unlock subscription for UPI / MANUAL_UPI with explicit RECONCILED settlementState.
-    if (!RECONCILABLE_UPI_METHODS.has(normalizedMethod) || normalizedSettlement !== 'RECONCILED') {
-      actionTaken = 'reconciled_rejected_invalid_method_or_state';
-      store.updateOrder(order.orderId, (prev) => ({
-        ...prev,
-        status: 'MANUAL_REVIEW',
-        settlementState: normalizedSettlement || 'MANUAL_REVIEW',
-        lastEventAction: actionTaken,
-        updatedAt: nowIso,
-      }));
-    } else if (order.subscriptionActivated) {
-      actionTaken = 'already_activated';
-    } else {
-      let gatewayConfirmed = !cfg.requireGatewayRecheck;
-      let recheckReason = '';
-
-      if (cfg.requireGatewayRecheck) {
-        if (!cfg.isConfiguredForCheckout) {
-          recheckReason = 'gateway_api_not_configured_for_recheck';
-        } else {
-          try {
-            const remote = await callGatewayGetPayment(cfg, fetchImpl, event.paymentId);
-            const remotePaise = Number(remote.amountPaise);
-            const remoteSettlement = String(remote.settlementState || '').toUpperCase();
-            const remoteMethod = String(remote.method || '').toUpperCase();
-            if (
-              remote.orderId === order.orderId &&
-              remote.currency.toUpperCase() === 'INR' &&
-              remotePaise === order.amountPaise &&
-              remoteSettlement === 'RECONCILED' &&
-              RECONCILABLE_UPI_METHODS.has(remoteMethod)
-            ) {
-              gatewayConfirmed = true;
-            } else {
-              recheckReason = 'gateway_recheck_mismatch';
-            }
-          } catch {
-            recheckReason = 'gateway_recheck_unreachable';
-          }
-        }
-      }
-
-      if (gatewayConfirmed) {
-        store.activateSubscriptionForOrder(order, event.utr || order.utr);
-        actionTaken = 'subscription_activated';
-        recordServerEvent(
-          'info',
-          'youpi_reconciled',
-          `Subscription activated for order ${order.orderId} (${order.planId})`,
-        );
-        appendAuditLog({
-          adminId: 'youpi-webhook',
-          adminEmail: 'gateway@youpi',
-          ip,
-          action: 'PAYMENT_RECONCILED_SUBSCRIPTION_ACTIVATED',
-          targetResource: order.orderId,
-          outcome: 'success',
-          details: {
-            planId: order.planId,
-            amountPaise: order.amountPaise,
-            method: normalizedMethod,
-            utr: event.utr || '',
-          },
-        });
-      } else {
-        // Hold safely until re-check succeeds or admin manually reconciles
-        actionTaken = `reconciled_held_${recheckReason}`;
-        store.updateOrder(order.orderId, (prev) => ({
-          ...prev,
-          paymentId: prev.paymentId || event.paymentId,
-          method: normalizedMethod,
-          status: 'MANUAL_REVIEW',
-          settlementState: 'MANUAL_REVIEW',
-          utr: event.utr || prev.utr,
-          lastEventAction: actionTaken,
-          updatedAt: nowIso,
-        }));
-      }
-    }
-  } else if (TERMINAL_NON_PAID_STATUSES.has(normalizedEvent)) {
-    if (!order.subscriptionActivated) {
-      store.updateOrder(order.orderId, (prev) => ({
-        ...prev,
-        paymentId: prev.paymentId || event.paymentId,
-        method: normalizedMethod,
-        status: normalizedEvent,
-        settlementState: 'NOT_APPLICABLE',
-        lastEventAction: `marked_${normalizedEvent.toLowerCase()}`,
-        updatedAt: nowIso,
-      }));
-    }
-    actionTaken = `marked_${normalizedEvent.toLowerCase()}`;
-  }
-
-  store.recordWebhookEvent({
-    deliveryId,
-    eventType: normalizedEvent,
-    paymentId: event.paymentId,
-    orderId: order.orderId,
-    amountPaise: Number(event.amountPaise),
-    currency: eventCurrency,
-    method: normalizedMethod,
-    settlementState: normalizedSettlement || 'NOT_APPLICABLE',
-    utr: event.utr || '',
-    signatureValid: true,
-    gatewayTimestamp: event.timestamp ?? null,
-    actionTaken,
-    receivedAt: nowIso,
-  });
+  const event = typeof payload.event === 'string' ? payload.event.trim().slice(0, 80) : 'unknown';
 
   return {
-    httpStatus: 200,
-    body: { received: true, deliveryId, action: actionTaken },
+    ok: true,
+    payload,
+    deliveryId: deliveryId.slice(0, 128),
+    event,
+    signatureVersion: v1Matched && v2Matched ? 'both' : v2Matched ? 'v2' : 'v1',
   };
 }
 
-// ---------------------------------------------------------------------------
-// Express Auth Helpers & Route Registration
-// ---------------------------------------------------------------------------
+export interface SettlementDecision {
+  shouldActivate: boolean;
+  nextStatus: OrderStatus;
+  reason: string;
+}
 
-function extractBearerToken(req: express.Request): string {
-  const header = String(req.headers.authorization || '').trim();
-  if (!header.toLowerCase().startsWith('bearer ')) return '';
-  return header.slice(7).trim();
+const ACCEPTED_UPI_METHODS = new Set(['UPI', 'MANUAL_UPI', 'UPI_INTENT', 'UPI_QR']);
+
+function normalizeMethod(raw: unknown): string {
+  return String(raw || '').trim().toUpperCase();
+}
+
+function normalizeStatus(raw: unknown): string {
+  return String(raw || '').trim().toUpperCase();
+}
+
+function extractGatewaySnapshotFields(obj: Record<string, unknown>) {
+  const data =
+    obj.data && typeof obj.data === 'object' && !Array.isArray(obj.data)
+      ? (obj.data as Record<string, unknown>)
+      : obj;
+
+  const orderId = String(data.orderId ?? obj.orderId ?? '').trim();
+  const paymentId = String(data.paymentId ?? data.id ?? obj.paymentId ?? '').trim();
+  const status = normalizeStatus(data.status ?? obj.status);
+  const settlementState = normalizeStatus(data.settlementState ?? data.settlement_state ?? obj.settlementState);
+  const currency = String(data.currency ?? obj.currency ?? '').trim().toUpperCase();
+  const method = normalizeMethod(data.method ?? data.paymentMethod ?? obj.method);
+  const utr = String(data.utr ?? data.bankRef ?? data.rrn ?? '').trim().slice(0, 80) || null;
+
+  const amountPaiseRaw = data.amountPaise ?? data.amount_paise ?? obj.amountPaise;
+  const amountRupeesRaw = data.amount ?? obj.amount;
+  const amountPaise =
+    parseInrAmountToPaise(amountPaiseRaw, { isMinorUnits: true }) ??
+    parseInrAmountToPaise(amountRupeesRaw, { isMinorUnits: false });
+
+  return {
+    orderId,
+    paymentId,
+    status,
+    settlementState,
+    currency,
+    method,
+    utr,
+    amountPaise,
+  };
+}
+
+/**
+ * Authoritative settlement rule:
+ * - Only RECONCILED UPI / MANUAL_UPI payments with exact orderId, paymentId, currency=INR,
+ *   and exact minor-unit amountPaise unlock subscriptions.
+ * - OBSERVED_SUCCESS, MANUAL_REVIEW, COD/counter SUCCESS, FAILED, EXPIRED, CANCELLED NEVER unlock.
+ * - When requireGatewayRecheck is true, an independent GET /api/v1/payments/:id snapshot must agree.
+ */
+export function evaluateSettlementDecision(params: {
+  payload: Record<string, unknown>;
+  order: Pick<YoupiOrderRecord, 'orderId' | 'paymentId' | 'amountPaise' | 'currency'>;
+  gatewaySnapshot: Record<string, unknown> | null;
+  requireGatewayRecheck: boolean;
+}): SettlementDecision {
+  const incoming = extractGatewaySnapshotFields(params.payload);
+  const expectedPaise = BigInt(params.order.amountPaise);
+
+  if (incoming.orderId && incoming.orderId !== params.order.orderId) {
+    return {
+      shouldActivate: false,
+      nextStatus: 'HOLD_MISMATCH',
+      reason: 'Order ID mismatch between payload and server order.',
+    };
+  }
+
+  if (params.order.paymentId && incoming.paymentId && incoming.paymentId !== params.order.paymentId) {
+    return {
+      shouldActivate: false,
+      nextStatus: 'HOLD_MISMATCH',
+      reason: 'Payment ID mismatch between payload and server order.',
+    };
+  }
+
+  if (incoming.status === 'FAILED') {
+    return { shouldActivate: false, nextStatus: 'FAILED', reason: 'Payment failed at gateway.' };
+  }
+  if (incoming.status === 'EXPIRED') {
+    return { shouldActivate: false, nextStatus: 'EXPIRED', reason: 'Checkout session expired.' };
+  }
+  if (incoming.status === 'CANCELLED') {
+    return { shouldActivate: false, nextStatus: 'CANCELLED', reason: 'Checkout session cancelled.' };
+  }
+  if (incoming.status === 'MANUAL_REVIEW') {
+    return {
+      shouldActivate: false,
+      nextStatus: 'MANUAL_REVIEW',
+      reason: 'Payment is flagged for manual review and cannot unlock access yet.',
+    };
+  }
+  if (incoming.status === 'OBSERVED_SUCCESS') {
+    return {
+      shouldActivate: false,
+      nextStatus: 'OBSERVED_SUCCESS',
+      reason: 'Payment is observed but not yet bank-reconciled.',
+    };
+  }
+  if (incoming.method === 'COD' || incoming.method === 'CASH' || incoming.method === 'COUNTER') {
+    return {
+      shouldActivate: false,
+      nextStatus: 'COD_NOT_ACCEPTED',
+      reason: 'Cash/COD/counter payments do not unlock digital subscriptions.',
+    };
+  }
+  if (incoming.status === 'SUCCESS' && incoming.settlementState !== 'RECONCILED') {
+    return {
+      shouldActivate: false,
+      nextStatus: 'OBSERVED_SUCCESS',
+      reason: 'Gateway reported SUCCESS without RECONCILED bank settlement.',
+    };
+  }
+
+  if (incoming.status !== 'RECONCILED') {
+    return {
+      shouldActivate: false,
+      nextStatus: incoming.status === 'PROCESSING' ? 'PROCESSING' : 'PENDING',
+      reason: `Non-reconciled status (${incoming.status || 'UNKNOWN'}) does not activate subscriptions.`,
+    };
+  }
+
+  if (!incoming.method || !ACCEPTED_UPI_METHODS.has(incoming.method)) {
+    return {
+      shouldActivate: false,
+      nextStatus: 'HOLD_MISMATCH',
+      reason: `Unsupported payment method for automatic activation (${incoming.method || 'MISSING'}).`,
+    };
+  }
+
+  if (incoming.currency !== 'INR' || incoming.currency !== params.order.currency) {
+    return {
+      shouldActivate: false,
+      nextStatus: 'HOLD_MISMATCH',
+      reason: `Currency mismatch (received ${incoming.currency || 'MISSING'}, expected INR).`,
+    };
+  }
+
+  if (incoming.amountPaise === null || incoming.amountPaise !== expectedPaise) {
+    return {
+      shouldActivate: false,
+      nextStatus: 'HOLD_MISMATCH',
+      reason: `Amount mismatch (received ${incoming.amountPaise?.toString() ?? 'MISSING'} paise, expected ${expectedPaise.toString()} paise).`,
+    };
+  }
+
+  if (params.requireGatewayRecheck) {
+    if (!params.gatewaySnapshot) {
+      return {
+        shouldActivate: false,
+        nextStatus: 'OBSERVED_SUCCESS',
+        reason: 'Independent gateway re-check unavailable; holding activation until verified.',
+      };
+    }
+    const gw = extractGatewaySnapshotFields(params.gatewaySnapshot);
+    if (gw.orderId !== params.order.orderId) {
+      return {
+        shouldActivate: false,
+        nextStatus: 'HOLD_MISMATCH',
+        reason: 'Gateway re-check orderId did not match server order.',
+      };
+    }
+    if (params.order.paymentId && gw.paymentId && gw.paymentId !== params.order.paymentId) {
+      return {
+        shouldActivate: false,
+        nextStatus: 'HOLD_MISMATCH',
+        reason: 'Gateway re-check paymentId did not match server order.',
+      };
+    }
+    if (gw.status !== 'RECONCILED') {
+      return {
+        shouldActivate: false,
+        nextStatus:
+          gw.status === 'MANUAL_REVIEW'
+            ? 'MANUAL_REVIEW'
+            : gw.status === 'FAILED'
+              ? 'FAILED'
+              : gw.status === 'EXPIRED'
+                ? 'EXPIRED'
+                : gw.status === 'CANCELLED'
+                  ? 'CANCELLED'
+                  : 'OBSERVED_SUCCESS',
+        reason: `Gateway re-check returned non-reconciled status (${gw.status || 'UNKNOWN'}).`,
+      };
+    }
+    if (!gw.method || !ACCEPTED_UPI_METHODS.has(gw.method)) {
+      return {
+        shouldActivate: false,
+        nextStatus: 'HOLD_MISMATCH',
+        reason: `Gateway re-check reported unsupported method (${gw.method || 'MISSING'}).`,
+      };
+    }
+    if (gw.currency !== 'INR') {
+      return {
+        shouldActivate: false,
+        nextStatus: 'HOLD_MISMATCH',
+        reason: `Gateway re-check currency mismatch (${gw.currency || 'MISSING'}).`,
+      };
+    }
+    if (gw.amountPaise === null || gw.amountPaise !== expectedPaise) {
+      return {
+        shouldActivate: false,
+        nextStatus: 'HOLD_MISMATCH',
+        reason: `Gateway re-check amount mismatch (${gw.amountPaise?.toString() ?? 'MISSING'} paise vs ${expectedPaise.toString()} paise).`,
+      };
+    }
+  }
+
+  return {
+    shouldActivate: true,
+    nextStatus: 'RECONCILED',
+    reason: 'Verified RECONCILED UPI settlement with exact amount, currency, and order match.',
+  };
+}
+
+export interface YoupiConfigStatus {
+  configured: boolean;
+  missingVars: string[];
+  apiUrl: string | null;
+  apiOrigin: string | null;
+  checkoutUrl: string | null;
+  checkoutOrigin: string | null;
+  merchantIdConfigured: boolean;
+  merchantKeyConfigured: boolean;
+  webhookSecretConfigured: boolean;
+  requireGatewayRecheck: boolean;
+  allowLocalhost: boolean;
+  webhookToleranceMs: number;
+  returnUrl: string | null;
+  configError: string | null;
+}
+
+export function getYoupiConfigStatus(env: NodeJS.ProcessEnv = process.env): YoupiConfigStatus {
+  const allowLocalhost = String(env.YOUPI_ALLOW_LOCALHOST || '').trim().toLowerCase() === 'true';
+  const requireGatewayRecheck =
+    String(env.YOUPI_REQUIRE_GATEWAY_RECHECK ?? 'true').trim().toLowerCase() !== 'false';
+  const rawTolerance = Number(env.YOUPI_WEBHOOK_TOLERANCE_MS || DEFAULT_WEBHOOK_TOLERANCE_MS);
+  const webhookToleranceMs =
+    Number.isFinite(rawTolerance) && rawTolerance >= 60_000 ? Math.min(rawTolerance, 24 * 60 * 60 * 1000) : DEFAULT_WEBHOOK_TOLERANCE_MS;
+
+  const rawApiUrl = String(env.YOUPI_API_URL || '').trim().replace(/\/+$/, '');
+  const rawCheckoutUrl = String(env.YOUPI_CHECKOUT_URL || '').trim().replace(/\/+$/, '');
+  const merchantId = String(env.YOUPI_MERCHANT_ID || '').trim();
+  const merchantApiKey = String(env.YOUPI_MERCHANT_API_KEY || '').trim();
+  const webhookSecret = String(env.YOUPI_WEBHOOK_SECRET || '').trim();
+  const returnUrl = String(env.YOUPI_RETURN_URL || '').trim() || null;
+
+  const missingVars: string[] = [];
+  if (!rawApiUrl) missingVars.push('YOUPI_API_URL');
+  if (!rawCheckoutUrl) missingVars.push('YOUPI_CHECKOUT_URL');
+  if (!merchantId) missingVars.push('YOUPI_MERCHANT_ID');
+  if (!merchantApiKey) missingVars.push('YOUPI_MERCHANT_API_KEY');
+  if (!webhookSecret) missingVars.push('YOUPI_WEBHOOK_SECRET');
+
+  let apiOrigin: string | null = null;
+  let checkoutOrigin: string | null = null;
+  let configError: string | null = null;
+
+  if (rawApiUrl) {
+    const check = validateGatewayOrigin(rawApiUrl, allowLocalhost);
+    if (check.ok) apiOrigin = check.origin;
+    else configError = `YOUPI_API_URL invalid: ${check.error}`;
+  }
+  if (rawCheckoutUrl) {
+    const check = validateGatewayOrigin(rawCheckoutUrl, allowLocalhost);
+    if (check.ok) checkoutOrigin = check.origin;
+    else configError = configError || `YOUPI_CHECKOUT_URL invalid: ${check.error}`;
+  }
+
+  return {
+    configured: missingVars.length === 0 && !configError,
+    missingVars,
+    apiUrl: apiOrigin ? rawApiUrl : null,
+    apiOrigin,
+    checkoutUrl: checkoutOrigin ? rawCheckoutUrl : null,
+    checkoutOrigin,
+    merchantIdConfigured: Boolean(merchantId),
+    merchantKeyConfigured: Boolean(merchantApiKey),
+    webhookSecretConfigured: Boolean(webhookSecret),
+    requireGatewayRecheck,
+    allowLocalhost,
+    webhookToleranceMs,
+    returnUrl,
+    configError,
+  };
+}
+
+function emptyState(): YoupiStoreState {
+  return {
+    orders: {},
+    subscriptions: {},
+    deliveries: {},
+    idempotencyIndex: {},
+  };
+}
+
+function loadStore(filePath: string): YoupiStoreState {
+  try {
+    if (!fs.existsSync(filePath)) return emptyState();
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<YoupiStoreState>;
+    return {
+      orders: parsed.orders && typeof parsed.orders === 'object' ? parsed.orders : {},
+      subscriptions: parsed.subscriptions && typeof parsed.subscriptions === 'object' ? parsed.subscriptions : {},
+      deliveries: parsed.deliveries && typeof parsed.deliveries === 'object' ? parsed.deliveries : {},
+      idempotencyIndex:
+        parsed.idempotencyIndex && typeof parsed.idempotencyIndex === 'object' ? parsed.idempotencyIndex : {},
+    };
+  } catch {
+    return emptyState();
+  }
+}
+
+function saveStoreAtomic(filePath: string, state: YoupiStoreState): void {
+  const dir = path.dirname(filePath);
+  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  const deliveryKeys = Object.keys(state.deliveries);
+  if (deliveryKeys.length > MAX_DELIVERIES_RETAINED) {
+    const sorted = deliveryKeys.sort((a, b) =>
+      String(state.deliveries[a]?.receivedAt || '').localeCompare(String(state.deliveries[b]?.receivedAt || '')),
+    );
+    const toDrop = sorted.slice(0, deliveryKeys.length - MAX_DELIVERIES_RETAINED);
+    for (const k of toDrop) delete state.deliveries[k];
+  }
+  const tmpPath = `${filePath}.${crypto.randomUUID()}.tmp`;
+  fs.writeFileSync(tmpPath, JSON.stringify(state, null, 2), { mode: 0o600 });
+  fs.renameSync(tmpPath, filePath);
+}
+
+function publicOrderView(order: YoupiOrderRecord) {
+  return {
+    orderId: order.orderId,
+    planId: order.planId,
+    planName: order.planName,
+    amountRupees: order.amountRupees,
+    amountPaise: order.amountPaise,
+    currency: order.currency,
+    durationDays: order.durationDays,
+    status: order.status,
+    paymentId: order.paymentId,
+    checkoutUrl: order.checkoutUrl,
+    method: order.method,
+    utr: order.utr,
+    gatewayStatus: order.gatewayStatus,
+    settlementState: order.settlementState,
+    holdReason: order.holdReason,
+    createdAt: order.createdAt,
+    updatedAt: order.updatedAt,
+    reconciledAt: order.reconciledAt,
+    lastCheckedAt: order.lastCheckedAt,
+  };
+}
+
+function activeSubscriptionView(sub: YoupiSubscriptionRecord | null, nowMs: number) {
+  if (!sub) return null;
+  const expired = new Date(sub.expiresAt).getTime() <= nowMs;
+  return {
+    planId: sub.planId,
+    planName: sub.planName,
+    status: expired ? 'EXPIRED' : 'ACTIVE',
+    orderId: sub.orderId,
+    paymentId: sub.paymentId,
+    amountPaise: sub.amountPaise,
+    currency: sub.currency,
+    activatedAt: sub.activatedAt,
+    expiresAt: sub.expiresAt,
+  };
+}
+
+export interface YoupiServiceOptions {
+  dataDir?: string;
+  env?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+  nowMs?: () => number;
+}
+
+export function createYoupiService(options: YoupiServiceOptions = {}) {
+  const dataDir = options.dataDir || DEFAULT_DATA_DIR;
+  const storePath = path.join(dataDir, 'state.json');
+  const env = options.env || process.env;
+  const fetchFn = options.fetchImpl || fetch;
+  const nowFn = options.nowMs || (() => Date.now());
+
+  const getSecrets = () => ({
+    merchantId: String(env.YOUPI_MERCHANT_ID || '').trim(),
+    merchantApiKey: String(env.YOUPI_MERCHANT_API_KEY || '').trim(),
+    webhookSecret: String(env.YOUPI_WEBHOOK_SECRET || '').trim(),
+  });
+
+  const readConfig = () => getYoupiConfigStatus(env);
+
+  async function fetchGatewayJson(url: string, init: RequestInit): Promise<{ ok: boolean; status: number; data: Record<string, unknown> | null }> {
+    const cfg = readConfig();
+    const valid = validateGatewayOrigin(url, cfg.allowLocalhost);
+    if (!valid.ok) {
+      throw new Error(`Blocked unsafe gateway destination: ${valid.error}`);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), GATEWAY_TIMEOUT_MS);
+    try {
+      const resp = await fetchFn(url, { ...init, signal: controller.signal, redirect: 'error' });
+      let data: Record<string, unknown> | null = null;
+      try {
+        const parsed = await resp.json();
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          data = parsed as Record<string, unknown>;
+        }
+      } catch {
+        data = null;
+      }
+      return { ok: resp.ok, status: resp.status, data };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function fetchGatewayPaymentSnapshot(paymentId: string): Promise<Record<string, unknown> | null> {
+    const cfg = readConfig();
+    if (!cfg.configured || !cfg.apiUrl) return null;
+    const { merchantId, merchantApiKey } = getSecrets();
+    const safePaymentId = encodeURIComponent(paymentId.trim());
+    const result = await fetchGatewayJson(`${cfg.apiUrl}/api/v1/payments/${safePaymentId}`, {
+      method: 'GET',
+      headers: {
+        ...(merchantId ? { 'X-Merchant-Id': merchantId } : {}),
+        'X-Merchant-Key': merchantApiKey,
+      },
+    });
+    if (!result.ok || !result.data) return null;
+    return result.data;
+  }
+
+  function activateSubscription(state: YoupiStoreState, order: YoupiOrderRecord, paymentId: string, nowMs: number) {
+    const existing = state.subscriptions[order.userId];
+    const baseMs =
+      existing && new Date(existing.expiresAt).getTime() > nowMs
+        ? new Date(existing.expiresAt).getTime()
+        : nowMs;
+    const expiresAt = new Date(baseMs + order.durationDays * 24 * 60 * 60 * 1000).toISOString();
+    const nowIso = new Date(nowMs).toISOString();
+    state.subscriptions[order.userId] = {
+      userId: order.userId,
+      userEmail: order.userEmail,
+      planId: order.planId,
+      planName: order.planName,
+      status: 'ACTIVE',
+      orderId: order.orderId,
+      paymentId,
+      amountPaise: order.amountPaise,
+      currency: 'INR',
+      activatedAt: existing && existing.orderId === order.orderId ? existing.activatedAt : nowIso,
+      expiresAt,
+      updatedAt: nowIso,
+    };
+  }
+
+  function applySettlementToState(
+    state: YoupiStoreState,
+    order: YoupiOrderRecord,
+    payload: Record<string, unknown>,
+    gatewaySnapshot: Record<string, unknown> | null,
+    nowMs: number,
+  ): SettlementDecision {
+    const cfg = readConfig();
+    const nowIso = new Date(nowMs).toISOString();
+    const fields = extractGatewaySnapshotFields(gatewaySnapshot || payload);
+    const incomingFields = extractGatewaySnapshotFields(payload);
+
+    // Never downgrade an already reconciled order.
+    if (order.status === 'RECONCILED') {
+      order.lastCheckedAt = nowIso;
+      return {
+        shouldActivate: false,
+        nextStatus: 'RECONCILED',
+        reason: 'Order is already reconciled.',
+      };
+    }
+
+    const decision = evaluateSettlementDecision({
+      payload,
+      order,
+      gatewaySnapshot,
+      requireGatewayRecheck: cfg.requireGatewayRecheck,
+    });
+
+    if (!order.paymentId && incomingFields.paymentId) {
+      order.paymentId = incomingFields.paymentId.slice(0, 120);
+    }
+    order.gatewayStatus = fields.status || incomingFields.status || order.gatewayStatus;
+    order.settlementState = fields.settlementState || incomingFields.settlementState || order.settlementState;
+    order.method = fields.method || incomingFields.method || order.method;
+    order.utr = fields.utr || incomingFields.utr || order.utr;
+    order.status = decision.nextStatus;
+    order.holdReason = decision.shouldActivate ? null : decision.reason;
+    order.lastCheckedAt = nowIso;
+    order.updatedAt = nowIso;
+
+    if (decision.shouldActivate) {
+      order.reconciledAt = nowIso;
+      activateSubscription(state, order, order.paymentId || fields.paymentId || 'unknown', nowMs);
+    }
+
+    return decision;
+  }
+
+  async function createOrderForUser(params: {
+    userId: string;
+    userEmail: string;
+    planId: YoupiPlanId;
+    idempotencyKey?: string;
+    returnUrl?: string;
+  }) {
+    const cfg = readConfig();
+    if (!cfg.configured || !cfg.apiUrl || !cfg.checkoutUrl) {
+      return {
+        ok: false as const,
+        status: 503,
+        error: cfg.configError || 'Payment gateway is not connected yet. Configure YOUPI_* server secrets first.',
+        missingVars: cfg.missingVars,
+      };
+    }
+
+    const plan = YOUPI_PLAN_MAP.get(params.planId);
+    if (!plan) {
+      return { ok: false as const, status: 400, error: 'Invalid subscription plan.' };
+    }
+
+    const state = loadStore(storePath);
+    const idempotencyKey =
+      params.idempotencyKey || `scx_${params.userId.slice(0, 16)}_${plan.id}_${crypto.randomUUID()}`;
+    const existingOrderId = state.idempotencyIndex[idempotencyKey];
+    if (existingOrderId && state.orders[existingOrderId]) {
+      const existing = state.orders[existingOrderId];
+      if (existing.userId === params.userId) {
+        return { ok: true as const, status: 200, order: existing, deduplicated: true };
+      }
+    }
+
+    const orderId = `SCX-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+    const nowIso = new Date(nowFn()).toISOString();
+    const safeReturnUrl = (() => {
+      if (params.returnUrl) {
+        try {
+          const parsed = new URL(params.returnUrl);
+          if (parsed.protocol === 'https:' || (cfg.allowLocalhost && parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname))) {
+            parsed.searchParams.set('orderId', orderId);
+            return parsed.toString();
+          }
+        } catch {
+          // fall back to configured returnUrl
+        }
+      }
+      if (cfg.returnUrl) {
+        try {
+          const parsed = new URL(cfg.returnUrl);
+          parsed.searchParams.set('orderId', orderId);
+          return parsed.toString();
+        } catch {
+          return `${cfg.returnUrl}?orderId=${encodeURIComponent(orderId)}`;
+        }
+      }
+      return undefined;
+    })();
+
+    const { merchantId, merchantApiKey } = getSecrets();
+    const gatewayResp = await fetchGatewayJson(`${cfg.apiUrl}/api/v1/payments`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Merchant-Id': merchantId,
+        'X-Merchant-Key': merchantApiKey,
+        'Idempotency-Key': idempotencyKey,
+      },
+      body: JSON.stringify({
+        orderId,
+        amount: plan.amountRupees,
+        currency: 'INR',
+        ...(safeReturnUrl ? { returnUrl: safeReturnUrl } : {}),
+        metadata: {
+          source: 'scarvex-edu-ai',
+          planId: plan.id,
+          userId: params.userId,
+          expectedAmountPaise: plan.amountPaise,
+        },
+      }),
+    });
+
+    if (!gatewayResp.ok || !gatewayResp.data) {
+      return {
+        ok: false as const,
+        status: 502,
+        error: 'Unable to create checkout session with YouPI-PG right now.',
+      };
+    }
+
+    const gwData = gatewayResp.data;
+    const paymentId = String(gwData.paymentId ?? gwData.id ?? '').trim() || null;
+    const rawCheckoutUrl = String(gwData.checkoutUrl ?? '').trim();
+    const validCheckout = rawCheckoutUrl ? validateGatewayOrigin(rawCheckoutUrl, cfg.allowLocalhost) : null;
+    const checkoutUrl = validCheckout && validCheckout.ok ? rawCheckoutUrl : null;
+
+    const order: YoupiOrderRecord = {
+      orderId,
+      userId: params.userId,
+      userEmail: params.userEmail,
+      planId: plan.id,
+      planName: plan.name,
+      amountRupees: plan.amountRupees,
+      amountPaise: plan.amountPaise,
+      currency: 'INR',
+      durationDays: plan.durationDays,
+      status: paymentId ? 'PENDING' : 'CREATED',
+      paymentId,
+      checkoutUrl,
+      method: null,
+      utr: null,
+      gatewayStatus: String(gwData.status || 'PENDING').toUpperCase(),
+      settlementState: String(gwData.settlementState || 'NOT_RECONCILED').toUpperCase(),
+      idempotencyKey,
+      holdReason: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      reconciledAt: null,
+      lastCheckedAt: nowIso,
+    };
+
+    state.orders[orderId] = order;
+    state.idempotencyIndex[idempotencyKey] = orderId;
+    saveStoreAtomic(storePath, state);
+
+    return { ok: true as const, status: 201, order, deduplicated: false };
+  }
+
+  async function refreshOrderFromGateway(orderId: string) {
+    const state = loadStore(storePath);
+    const order = state.orders[orderId];
+    if (!order) return { ok: false as const, status: 404, error: 'Order not found.' };
+    if (!order.paymentId || order.status === 'RECONCILED') {
+      return { ok: true as const, order, decision: null };
+    }
+
+    const snapshot = await fetchGatewayPaymentSnapshot(order.paymentId);
+    if (!snapshot) {
+      return { ok: true as const, order, decision: null };
+    }
+
+    const decision = applySettlementToState(state, order, snapshot, snapshot, nowFn());
+    saveStoreAtomic(storePath, state);
+    return { ok: true as const, order, decision };
+  }
+
+  async function cancelOrder(orderId: string) {
+    const cfg = readConfig();
+    const state = loadStore(storePath);
+    const order = state.orders[orderId];
+    if (!order) return { ok: false as const, status: 404, error: 'Order not found.' };
+    if (order.status === 'RECONCILED') {
+      return { ok: false as const, status: 409, error: 'Cannot cancel an already reconciled order.' };
+    }
+    if (order.status === 'PROCESSING') {
+      return { ok: false as const, status: 409, error: 'Cannot cancel while bank verification is in progress.' };
+    }
+
+    if (cfg.configured && cfg.apiUrl && order.paymentId) {
+      const { merchantId, merchantApiKey } = getSecrets();
+      try {
+        await fetchGatewayJson(`${cfg.apiUrl}/api/v1/checkout/${encodeURIComponent(order.paymentId)}/cancel`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Merchant-Id': merchantId,
+            'X-Merchant-Key': merchantApiKey,
+          },
+          body: JSON.stringify({ reason: 'USER_CANCELLED' }),
+        });
+      } catch {
+        // Record local cancel request only if still non-terminal
+      }
+    }
+
+    const nowIso = new Date(nowFn()).toISOString();
+    order.status = 'CANCELLED';
+    order.holdReason = 'Cancelled by user.';
+    order.updatedAt = nowIso;
+    order.lastCheckedAt = nowIso;
+    saveStoreAtomic(storePath, state);
+    return { ok: true as const, order };
+  }
+
+  async function handleWebhook(params: {
+    rawBody: string;
+    signatureHeader?: string;
+    signatureV2Header?: string;
+    timestampHeader?: string;
+    deliveryIdHeader?: string;
+  }) {
+    const cfg = readConfig();
+    const { webhookSecret } = getSecrets();
+    if (!webhookSecret) {
+      return { ok: false as const, status: 503, error: 'Webhook secret not configured.' };
+    }
+
+    const verified = verifyYoupiWebhookSignature({
+      rawBody: params.rawBody,
+      signatureHeader: params.signatureHeader,
+      signatureV2Header: params.signatureV2Header,
+      timestampHeader: params.timestampHeader,
+      deliveryIdHeader: params.deliveryIdHeader,
+      webhookSecret,
+      toleranceMs: cfg.webhookToleranceMs,
+      nowMs: nowFn(),
+    });
+
+    if (!verified.ok) {
+      return { ok: false as const, status: 401, error: verified.reason };
+    }
+
+    const state = loadStore(storePath);
+    if (state.deliveries[verified.deliveryId]) {
+      return {
+        ok: true as const,
+        status: 200,
+        duplicate: true,
+        deliveryId: verified.deliveryId,
+        outcome: state.deliveries[verified.deliveryId].outcome,
+      };
+    }
+
+    const fields = extractGatewaySnapshotFields(verified.payload);
+    const order =
+      (fields.orderId && state.orders[fields.orderId]) ||
+      (fields.paymentId
+        ? Object.values(state.orders).find((o) => o.paymentId === fields.paymentId)
+        : undefined);
+
+    if (!order) {
+      state.deliveries[verified.deliveryId] = {
+        deliveryId: verified.deliveryId,
+        event: verified.event,
+        orderId: fields.orderId || null,
+        paymentId: fields.paymentId || null,
+        receivedAt: new Date(nowFn()).toISOString(),
+        outcome: 'ignored_unknown_order',
+      };
+      saveStoreAtomic(storePath, state);
+      return {
+        ok: true as const,
+        status: 200,
+        duplicate: false,
+        deliveryId: verified.deliveryId,
+        outcome: 'ignored_unknown_order',
+      };
+    }
+
+    let gatewaySnapshot: Record<string, unknown> | null = null;
+    const lookupPaymentId = order.paymentId || fields.paymentId;
+    if (cfg.requireGatewayRecheck && lookupPaymentId) {
+      try {
+        gatewaySnapshot = await fetchGatewayPaymentSnapshot(lookupPaymentId);
+      } catch {
+        gatewaySnapshot = null;
+      }
+    }
+
+    const decision = applySettlementToState(state, order, verified.payload, gatewaySnapshot, nowFn());
+    const outcome = decision.shouldActivate ? 'activated_reconciled' : `held_${decision.nextStatus.toLowerCase()}`;
+
+    state.deliveries[verified.deliveryId] = {
+      deliveryId: verified.deliveryId,
+      event: verified.event,
+      orderId: order.orderId,
+      paymentId: order.paymentId,
+      receivedAt: new Date(nowFn()).toISOString(),
+      outcome,
+    };
+    saveStoreAtomic(storePath, state);
+
+    return {
+      ok: true as const,
+      status: 200,
+      duplicate: false,
+      deliveryId: verified.deliveryId,
+      orderId: order.orderId,
+      orderStatus: order.status,
+      activated: decision.shouldActivate,
+      outcome,
+    };
+  }
+
+  return {
+    readConfig,
+    getUserBillingSnapshot(userId: string) {
+      const state = loadStore(storePath);
+      const nowMs = nowFn();
+      const sub = activeSubscriptionView(state.subscriptions[userId] || null, nowMs);
+      const orders = Object.values(state.orders)
+        .filter((o) => o.userId === userId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 20)
+        .map(publicOrderView);
+      return { subscription: sub, orders };
+    },
+    getOrder(orderId: string) {
+      const state = loadStore(storePath);
+      return state.orders[orderId] || null;
+    },
+    listAllOrders(limit = 100) {
+      const state = loadStore(storePath);
+      return Object.values(state.orders)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .slice(0, limit);
+    },
+    createOrderForUser,
+    refreshOrderFromGateway,
+    cancelOrder,
+    handleWebhook,
+  };
+}
+
+function isAdminUser(user: { uid: string; email?: string | null }): boolean {
+  const allow = getAdminAllowlist();
+  const uidMatch = allow.uids.includes(user.uid);
+  const emailMatch = user.email ? allow.emails.includes(user.email.trim().toLowerCase()) : false;
+  return uidMatch || emailMatch;
 }
 
 async function requireAuthenticatedUser(req: express.Request, res: express.Response) {
-  const token = extractBearerToken(req);
-  if (!token) {
-    res.status(401).json({ error: 'Please sign in to continue.' });
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required.' });
     return null;
   }
+  const token = authHeader.slice('Bearer '.length).trim();
   const user = await verifyFirebaseIdToken(token);
   if (!user) {
-    res.status(401).json({ error: 'Invalid or expired authentication session.' });
+    res.status(401).json({ error: 'Invalid or expired sign-in token.' });
     return null;
   }
   return user;
 }
 
-const createSessionSchema = z.object({
-  planId: z.string().min(1).max(64),
-});
+export function registerYoupiRoutes(app: express.Express): void {
+  const service = createYoupiService();
 
-const manualReconcileSchema = z.object({
-  action: z.enum(['sync_gateway', 'approve_bank_verified', 'reject']),
-  utr: z.string().max(64).optional(),
-  note: z.string().min(4).max(300),
-});
+  app.get('/api/payment/config', (_req, res) => {
+    const cfg = service.readConfig();
+    res.json({
+      configured: cfg.configured,
+      checkoutOrigin: cfg.checkoutOrigin,
+      checkoutSdkUrl: cfg.checkoutOrigin ? `${cfg.checkoutOrigin}/youpi.js` : null,
+      currency: 'INR',
+      requireGatewayRecheck: cfg.requireGatewayRecheck,
+      plans: YOUPI_PLANS,
+      statusMessage: cfg.configured
+        ? 'YouPI-PG V2 gateway connected.'
+        : 'Gateway Not Connected Yet — configure YouPI-PG server secrets to enable live UPI checkout.',
+    });
+  });
 
-function sanitizeOrderForClient(order: YoupiOrderRecord) {
-  return {
-    orderId: order.orderId,
-    paymentId: order.paymentId,
-    planId: order.planId,
-    planName: order.planName,
-    durationDays: order.durationDays,
-    amount: order.amountRupees,
-    amountPaise: order.amountPaise,
-    currency: order.currency,
-    method: order.method,
-    status: order.status,
-    settlementState: order.settlementState,
-    verificationLevel: order.verificationLevel,
-    utr: order.utr,
-    checkoutUrl: order.checkoutUrl,
-    subscriptionActivated: order.subscriptionActivated,
-    gatewayVerifiedAt: order.gatewayVerifiedAt,
-    createdAt: order.createdAt,
-    updatedAt: order.updatedAt,
-  };
-}
-
-function generateUniqueOrderId(): string {
-  const ts = Date.now().toString(36).toUpperCase();
-  const rand = crypto.randomBytes(4).toString('hex').toUpperCase();
-  return `SCX-${ts}-${rand}`;
-}
-
-export function registerYoupiRoutes(app: express.Express, deps: YoupiHttpDeps = {}): void {
-  const fetchImpl = deps.fetchImpl || globalThis.fetch;
-  const getConfig = deps.getConfig || getYoupiConfig;
-  const store = deps.store || new YoupiPaymentStore();
-
-  // 1. Public health check (never leaks secrets or keys)
-  app.get('/api/payment/health', async (_req, res) => {
-    const cfg = getConfig();
-    if (!cfg.isConfiguredForCheckout) {
-      res.json({
-        configured: false,
-        webhooksConfigured: cfg.isConfiguredForWebhooks,
-        gatewayReachable: false,
-        missingKeys: cfg.missingKeys,
-        currency: 'INR',
-        method: 'UPI',
-      });
-      return;
-    }
-    let gatewayReachable = false;
-    let gatewayStatus = 'UNREACHABLE';
+  app.get('/api/payment/subscription', async (req, res) => {
     try {
-      const resp = await fetchImpl(`${cfg.apiUrl}/health`, {
-        method: 'GET',
-        signal: AbortSignal.timeout(5000),
-      });
-      gatewayReachable = resp.ok;
-      if (resp.ok) {
-        const data = (await resp.json().catch(() => ({}))) as { status?: string };
-        gatewayStatus = String(data.status || 'UP');
-      } else {
-        gatewayStatus = `HTTP_${resp.status}`;
+      const user = await requireAuthenticatedUser(req, res);
+      if (!user) return;
+      const snapshot = service.getUserBillingSnapshot(user.uid);
+      res.json(snapshot);
+    } catch (err) {
+      res.status(500).json({ error: sanitizeErrorForClient(err, 'Unable to load subscription status.') });
+    }
+  });
+
+  app.post('/api/payment/orders', async (req, res) => {
+    try {
+      const user = await requireAuthenticatedUser(req, res);
+      if (!user) return;
+
+      const parsed = CREATE_ORDER_SCHEMA.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'Invalid payment order request.' });
+        return;
       }
-    } catch {
-      gatewayReachable = false;
-      gatewayStatus = 'UNREACHABLE';
-    }
-    res.json({
-      configured: true,
-      webhooksConfigured: cfg.isConfiguredForWebhooks,
-      gatewayReachable,
-      gatewayStatus,
-      sdkScriptUrl: cfg.sdkScriptUrl,
-      currency: 'INR',
-      method: 'UPI',
-    });
-  });
 
-  // 2. Public plan catalog & safe browser SDK info
-  app.get('/api/payment/plans', (_req, res) => {
-    const cfg = getConfig();
-    res.json({
-      currency: 'INR',
-      method: 'UPI',
-      configured: cfg.isConfiguredForCheckout,
-      webhooksConfigured: cfg.isConfiguredForWebhooks,
-      sdkScriptUrl: cfg.isConfiguredForCheckout ? cfg.sdkScriptUrl : '',
-      merchantId: cfg.isConfiguredForCheckout ? cfg.merchantId : '',
-      returnUrl: cfg.returnUrl,
-      plans: SCARVEX_PAYMENT_PLANS,
-    });
-  });
-
-  // 3. Create payment session (Authenticated; server-authoritative amount!)
-  app.post('/api/payment/session', async (req, res) => {
-    const user = await requireAuthenticatedUser(req, res);
-    if (!user) return;
-
-    const cfg = getConfig();
-    if (!cfg.isConfiguredForCheckout) {
-      res.status(503).json({
-        error:
-          'YOUPI PG V2 payment gateway is not configured yet. Set YOUPI_API_URL, YOUPI_MERCHANT_ID, and YOUPI_MERCHANT_API_KEY on the server.',
-        missingKeys: cfg.missingKeys,
-      });
-      return;
-    }
-
-    const parsed = createSessionSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Please select a valid subscription plan.' });
-      return;
-    }
-
-    const plan = findPaymentPlan(parsed.data.planId);
-    if (!plan) {
-      res.status(400).json({ error: 'Selected plan does not exist.' });
-      return;
-    }
-
-    const orderId = generateUniqueOrderId();
-    const idempotencyKey = `scx_${crypto.randomBytes(12).toString('hex')}`;
-    const returnUrlWithOrder = `${cfg.returnUrl}${cfg.returnUrl.includes('?') ? '&' : '?'}orderId=${encodeURIComponent(orderId)}`;
-
-    try {
-      const session = await callGatewayCreatePayment(cfg, fetchImpl, {
-        orderId,
-        amount: plan.amountRupees,
-        currency: 'INR',
-        returnUrl: returnUrlWithOrder,
-        idempotencyKey,
-        metadata: {
-          productId: plan.id,
-          planName: plan.name,
-          userId: user.uid,
-          source: 'SCARVEX_EDU_AI',
-        },
-      });
-
-      const nowIso = new Date().toISOString();
-      const record: YoupiOrderRecord = {
-        orderId,
-        paymentId: session.paymentId,
+      const result = await service.createOrderForUser({
         userId: user.uid,
-        userEmail: user.email,
-        planId: plan.id,
-        planName: plan.name,
-        durationDays: plan.durationDays,
-        amountRupees: plan.amountRupees,
-        amountPaise: plan.amountPaise,
-        currency: 'INR',
-        method: 'UPI',
-        status: session.status,
-        settlementState: 'NOT_APPLICABLE',
-        verificationLevel: 0,
-        verificationTag: 'UNVERIFIED',
-        utr: '',
-        checkoutUrl: session.checkoutUrl,
-        returnUrl: returnUrlWithOrder,
-        idempotencyKey,
-        subscriptionActivated: false,
-        gatewayVerifiedAt: null,
-        reconciledBy: null,
-        reconciliationNote: '',
-        lastEventAction: 'session_created',
-        createdAt: nowIso,
-        updatedAt: nowIso,
-      };
-      store.createOrder(record);
+        userEmail: user.email || '',
+        planId: parsed.data.planId,
+        idempotencyKey: parsed.data.idempotencyKey,
+        returnUrl: parsed.data.returnUrl,
+      });
 
-      res.status(201).json({
-        order: sanitizeOrderForClient(record),
-        sdkScriptUrl: cfg.sdkScriptUrl,
-        merchantId: cfg.merchantId,
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      recordServerEvent(
+        'info',
+        'youpi_order',
+        `Created YouPI-PG order ${result.order.orderId} (${result.order.planId}, INR ${result.order.amountRupees})`,
+        user.uid,
+      );
+
+      res.status(result.status).json({
+        order: publicOrderView(result.order),
+        deduplicated: result.deduplicated,
       });
     } catch (err) {
-      res.status(502).json({
-        error: sanitizeErrorForClient(err, 'Unable to initialize payment session with YOUPI gateway.'),
-      });
+      res.status(502).json({ error: sanitizeErrorForClient(err, 'Payment session creation failed.') });
     }
   });
 
-  // 4. Authoritative signed webhook receiver (RAW BODY preserved in server.ts)
-  app.post('/api/payment/webhook', async (req, res) => {
-    const rawBuf = (req as express.Request & { rawBody?: Buffer }).rawBody;
-    const rawBody = rawBuf ? rawBuf.toString('utf8') : Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '';
-
-    if (!rawBody) {
-      res.status(400).json({ error: 'Raw request body is required for signature verification.' });
-      return;
-    }
-
-    const result = await processYoupiWebhookEvent({
-      rawBody,
-      signatureHeader: String(req.headers['x-gateway-signature'] || ''),
-      signatureV2Header: String(req.headers['x-gateway-signature-v2'] || ''),
-      timestampHeader: String(req.headers['x-gateway-timestamp'] || ''),
-      deliveryIdHeader: String(req.headers['x-gateway-delivery-id'] || ''),
-      ip: getClientIp(req),
-      cfg: getConfig(),
-      store,
-      fetchImpl,
-    });
-    res.status(result.httpStatus).json(result.body);
-  });
-
-  // 5. List authenticated user's orders
-  app.get('/api/payment/orders', async (req, res) => {
-    const user = await requireAuthenticatedUser(req, res);
-    if (!user) return;
-    res.json({
-      orders: store.listOrdersForUser(user.uid).map(sanitizeOrderForClient),
-    });
-  });
-
-  // 6. Get single order status (+ optional server-side refresh from gateway)
   app.get('/api/payment/orders/:orderId', async (req, res) => {
-    const user = await requireAuthenticatedUser(req, res);
-    if (!user) return;
+    try {
+      const user = await requireAuthenticatedUser(req, res);
+      if (!user) return;
 
-    const order = store.getOrder(String(req.params.orderId || '').trim());
-    if (!order || (order.userId !== user.uid && !user.isAdmin)) {
-      res.status(404).json({ error: 'Order not found.' });
-      return;
-    }
+      const orderIdCheck = ORDER_ID_SCHEMA.safeParse(req.params.orderId);
+      if (!orderIdCheck.success) {
+        res.status(400).json({ error: 'Invalid order ID format.' });
+        return;
+      }
 
-    const shouldRefresh = String(req.query.refresh || '') === '1';
-    const cfg = getConfig();
-    if (shouldRefresh && order.paymentId && cfg.isConfiguredForCheckout && !order.subscriptionActivated) {
-      try {
-        const remote = await callGatewayGetPayment(cfg, fetchImpl, order.paymentId);
-        const remoteStatus = String(remote.status || order.status).toUpperCase();
-        const remoteSettlement = String(remote.settlementState || 'NOT_APPLICABLE').toUpperCase();
-        const remoteMethod = String(remote.method || order.method).toUpperCase();
-        const remotePaise = Number(remote.amountPaise);
+      const existing = service.getOrder(orderIdCheck.data);
+      if (!existing) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      if (existing.userId !== user.uid && !isAdminUser(user)) {
+        res.status(403).json({ error: 'You do not have access to this order.' });
+        return;
+      }
 
-        if (
-          remote.orderId === order.orderId &&
-          remote.currency.toUpperCase() === 'INR' &&
-          remotePaise === order.amountPaise &&
-          remoteStatus === 'RECONCILED' &&
-          remoteSettlement === 'RECONCILED' &&
-          RECONCILABLE_UPI_METHODS.has(remoteMethod)
-        ) {
-          store.activateSubscriptionForOrder(order, String(remote.utr || order.utr));
-        } else if (remoteStatus !== order.status || remoteSettlement !== order.settlementState) {
-          store.updateOrder(order.orderId, (prev) => ({
-            ...prev,
-            status: remoteStatus,
-            settlementState: remoteSettlement,
-            method: remoteMethod,
-            verificationLevel: Number(remote.verificationLevel ?? prev.verificationLevel),
-            verificationTag: String(remote.verificationTag || prev.verificationTag),
-            updatedAt: new Date().toISOString(),
-          }));
+      const shouldRefresh = String(req.query.refresh || '') === '1';
+      if (shouldRefresh && existing.status !== 'RECONCILED') {
+        const refreshed = await service.refreshOrderFromGateway(existing.orderId);
+        if (refreshed.ok) {
+          res.json({ order: publicOrderView(refreshed.order) });
+          return;
         }
-      } catch {
-        // Non-fatal: return latest known durable state
       }
-    }
 
-    const refreshed = store.getOrder(order.orderId)!;
-    const subscription = store.getSubscription(user.uid);
-    res.json({
-      order: sanitizeOrderForClient(refreshed),
-      subscription,
-    });
+      res.json({ order: publicOrderView(existing) });
+    } catch (err) {
+      res.status(500).json({ error: sanitizeErrorForClient(err, 'Unable to load order status.') });
+    }
   });
 
-  // 7. Cancel active/queued payment session
   app.post('/api/payment/orders/:orderId/cancel', async (req, res) => {
-    const user = await requireAuthenticatedUser(req, res);
-    if (!user) return;
+    try {
+      const user = await requireAuthenticatedUser(req, res);
+      if (!user) return;
 
-    const order = store.getOrder(String(req.params.orderId || '').trim());
-    if (!order || order.userId !== user.uid) {
-      res.status(404).json({ error: 'Order not found.' });
-      return;
-    }
-    if (order.subscriptionActivated || order.status === 'RECONCILED') {
-      res.status(409).json({ error: 'Reconciled orders cannot be cancelled.' });
-      return;
-    }
-    if (TERMINAL_NON_PAID_STATUSES.has(order.status)) {
-      res.json({ order: sanitizeOrderForClient(order) });
-      return;
-    }
-
-    const cfg = getConfig();
-    if (order.paymentId && cfg.isConfiguredForCheckout) {
-      try {
-        await callGatewayCancelPayment(cfg, fetchImpl, order.paymentId);
-      } catch {
-        // Still mark local session cancelled only if gateway unreachable? Better to report honestly!
-        res.status(502).json({ error: 'Could not cancel session on payment gateway. Please retry.' });
+      const orderIdCheck = ORDER_ID_SCHEMA.safeParse(req.params.orderId);
+      if (!orderIdCheck.success) {
+        res.status(400).json({ error: 'Invalid order ID format.' });
         return;
       }
+
+      const existing = service.getOrder(orderIdCheck.data);
+      if (!existing) {
+        res.status(404).json({ error: 'Order not found.' });
+        return;
+      }
+      if (existing.userId !== user.uid && !isAdminUser(user)) {
+        res.status(403).json({ error: 'You do not have access to cancel this order.' });
+        return;
+      }
+
+      const result = await service.cancelOrder(existing.orderId);
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      res.json({ order: publicOrderView(result.order) });
+    } catch (err) {
+      res.status(500).json({ error: sanitizeErrorForClient(err, 'Unable to cancel order.') });
     }
-
-    const updated = store.updateOrder(order.orderId, (prev) => ({
-      ...prev,
-      status: 'CANCELLED',
-      settlementState: 'NOT_APPLICABLE',
-      lastEventAction: 'cancelled_by_user',
-      updatedAt: new Date().toISOString(),
-    }))!;
-
-    res.json({ order: sanitizeOrderForClient(updated) });
   });
 
-  // 8. Authenticated subscription status
-  app.get('/api/payment/subscription', async (req, res) => {
-    const user = await requireAuthenticatedUser(req, res);
-    if (!user) return;
-    res.json({
-      subscription: store.getSubscription(user.uid),
-    });
+  app.post('/api/payment/webhook', async (req, res) => {
+    try {
+      const rawBuf = (req as express.Request & { rawBody?: Buffer }).rawBody;
+      if (!rawBuf || rawBuf.length === 0) {
+        res.status(400).json({ error: 'Raw webhook body missing for signature verification.' });
+        return;
+      }
+
+      const result = await service.handleWebhook({
+        rawBody: rawBuf.toString('utf8'),
+        signatureHeader: String(req.headers['x-gateway-signature'] || ''),
+        signatureV2Header: String(req.headers['x-gateway-signature-v2'] || ''),
+        timestampHeader: String(req.headers['x-gateway-timestamp'] || ''),
+        deliveryIdHeader: String(req.headers['x-gateway-delivery-id'] || ''),
+      });
+
+      if (!result.ok) {
+        recordServerEvent('warn', 'youpi_webhook_rejected', result.error);
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+
+      if (!result.duplicate) {
+        recordServerEvent(
+          'info',
+          'youpi_webhook',
+          `Webhook ${result.deliveryId} processed (${result.outcome})`,
+        );
+      }
+
+      res.status(result.status).json({
+        received: true,
+        duplicate: result.duplicate,
+        outcome: result.outcome,
+      });
+    } catch (err) {
+      res.status(500).json({ error: sanitizeErrorForClient(err, 'Webhook processing failed.') });
+    }
   });
 
-  // 9. Admin-only payment overview & manual bank-verified reconciliation
-  app.get('/api/payment/admin/overview', async (req, res) => {
-    const user = await requireAuthenticatedUser(req, res);
-    if (!user) return;
-    if (!user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required.' });
-      return;
+  app.get('/api/payment/admin/orders', async (req, res) => {
+    try {
+      const user = await requireAuthenticatedUser(req, res);
+      if (!user) return;
+      if (!isAdminUser(user)) {
+        res.status(403).json({ error: 'Administrator access required.' });
+        return;
+      }
+      const orders = service.listAllOrders(100);
+      res.json({
+        configured: service.readConfig().configured,
+        orders,
+      });
+    } catch (err) {
+      res.status(500).json({ error: sanitizeErrorForClient(err, 'Unable to load payment orders.') });
     }
-    res.json({
-      configured: getConfig().isConfiguredForCheckout,
-      failedWebhookSignatures: store.getFailedSignatureCount(),
-      orders: store.listAllOrders(100),
-      webhooks: store.listRecentWebhooks(60),
-    });
   });
 
-  app.post('/api/payment/admin/reconcile/:orderId', async (req, res) => {
-    const user = await requireAuthenticatedUser(req, res);
-    if (!user) return;
-    if (!user.isAdmin) {
-      res.status(403).json({ error: 'Admin access required.' });
-      return;
-    }
-    const order = store.getOrder(String(req.params.orderId || '').trim());
-    if (!order) {
-      res.status(404).json({ error: 'Order not found.' });
-      return;
-    }
-    const parsed = manualReconcileSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Provide a valid reconciliation action and audit note.' });
-      return;
-    }
-    const { action, utr, note } = parsed.data;
-    const nowIso = new Date().toISOString();
+  app.post('/api/payment/admin/orders/:orderId/reconcile', async (req, res) => {
+    try {
+      const user = await requireAuthenticatedUser(req, res);
+      if (!user) return;
+      if (!isAdminUser(user)) {
+        res.status(403).json({ error: 'Administrator access required.' });
+        return;
+      }
 
-    if (action === 'sync_gateway') {
-      const cfg = getConfig();
-      if (!order.paymentId || !cfg.isConfiguredForCheckout) {
-        res.status(503).json({ error: 'Gateway API is not configured or order lacks paymentId.' });
+      const orderIdCheck = ORDER_ID_SCHEMA.safeParse(req.params.orderId);
+      if (!orderIdCheck.success) {
+        res.status(400).json({ error: 'Invalid order ID format.' });
         return;
       }
-      const remote = await callGatewayGetPayment(cfg, fetchImpl, order.paymentId);
-      const remoteStatus = String(remote.status || order.status).toUpperCase();
-      const remoteSettlement = String(remote.settlementState || 'NOT_APPLICABLE').toUpperCase();
-      const remoteMethod = String(remote.method || order.method).toUpperCase();
-      if (
-        remote.orderId === order.orderId &&
-        remote.currency.toUpperCase() === 'INR' &&
-        Number(remote.amountPaise) === order.amountPaise &&
-        remoteStatus === 'RECONCILED' &&
-        remoteSettlement === 'RECONCILED' &&
-        RECONCILABLE_UPI_METHODS.has(remoteMethod)
-      ) {
-        const sub = store.activateSubscriptionForOrder(order, String(remote.utr || utr || order.utr));
-        appendAuditLog({
-          adminId: user.uid,
-          adminEmail: user.email,
-          ip: getClientIp(req),
-          action: 'PAYMENT_ADMIN_SYNC_RECONCILED',
-          targetResource: order.orderId,
-          outcome: 'success',
-          details: { note: sanitizeLogString(note, 200) },
-        });
-        res.json({ order: sanitizeOrderForClient(store.getOrder(order.orderId)!), subscription: sub });
-        return;
-      }
-      const updated = store.updateOrder(order.orderId, (prev) => ({
-        ...prev,
-        status: remoteStatus,
-        settlementState: remoteSettlement,
-        reconciliationNote: note,
-        updatedAt: nowIso,
-      }))!;
-      res.json({ order: sanitizeOrderForClient(updated) });
-      return;
-    }
 
-    if (action === 'approve_bank_verified') {
-      if (!utr || utr.trim().length < 6) {
-        res.status(400).json({ error: 'Verified bank UTR is required to approve payment.' });
+      const refreshed = await service.refreshOrderFromGateway(orderIdCheck.data);
+      if (!refreshed.ok) {
+        res.status(refreshed.status).json({ error: refreshed.error });
         return;
       }
-      const sub = store.activateSubscriptionForOrder(
-        {
-          ...order,
-          reconciledBy: user.email || user.uid,
-          reconciliationNote: note,
-        },
-        utr.trim(),
-      );
+
       appendAuditLog({
         adminId: user.uid,
-        adminEmail: user.email,
+        adminEmail: user.email || '',
         ip: getClientIp(req),
-        action: 'PAYMENT_ADMIN_MANUAL_APPROVE',
-        targetResource: order.orderId,
+        action: 'youpi_order_reconcile',
+        targetResource: refreshed.order.orderId,
         outcome: 'success',
-        details: { utr: utr.trim(), note: sanitizeLogString(note, 200) },
+        details: {
+          status: refreshed.order.status,
+          activated: Boolean(refreshed.decision?.shouldActivate),
+        },
       });
-      res.json({ order: sanitizeOrderForClient(store.getOrder(order.orderId)!), subscription: sub });
-      return;
-    }
 
-    // reject
-    const rejected = store.updateOrder(order.orderId, (prev) => ({
-      ...prev,
-      status: 'FAILED',
-      settlementState: 'NOT_APPLICABLE',
-      reconciledBy: user.email || user.uid,
-      reconciliationNote: note,
-      lastEventAction: 'rejected_by_admin',
-      updatedAt: nowIso,
-    }))!;
-    appendAuditLog({
-      adminId: user.uid,
-      adminEmail: user.email,
-      ip: getClientIp(req),
-      action: 'PAYMENT_ADMIN_MANUAL_REJECT',
-      targetResource: order.orderId,
-      outcome: 'success',
-      details: { note: sanitizeLogString(note, 200) },
-    });
-    res.json({ order: sanitizeOrderForClient(rejected) });
+      res.json({
+        order: publicOrderView(refreshed.order),
+        decision: refreshed.decision,
+      });
+    } catch (err) {
+      res.status(500).json({ error: sanitizeErrorForClient(err, 'Unable to reconcile order.') });
+    }
   });
 }

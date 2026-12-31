@@ -1965,7 +1965,7 @@ Rules:
   // 16C. SCARVEX PARENT & GUARDIAN CONSENT MANAGEMENT & EPHEMERAL CAMERA AGE SCREENING
   registerParentalConsentRoutes(app);
 
-  // 16C-2. YOUPI PG V2 PAYMENT GATEWAY (INR / UPI) — Server-authoritative plans & signed webhooks
+  // 16C-2. YOUPI-PG V2 INR UPI PAYMENTS & RECONCILED SUBSCRIPTIONS
   registerYoupiRoutes(app);
 
   // 16D. SCARVEX ADMIN & SECURITY COMMAND PANEL — Strictly hidden ADMIN_BASE_PATH, MFA & CSRF enforced

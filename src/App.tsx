@@ -845,12 +845,13 @@ function ScarvexWorkspace() {
     );
   }
 
-  if (currentPathname === '/complete' || currentPathname === '/checkout/complete') {
+  const normalizedRoutePath = currentPathname.replace(/\/+$/, '') || '/';
+  if (normalizedRoutePath === '/complete' || normalizedRoutePath === '/checkout/complete') {
     return (
       <Suspense fallback={<div className="min-h-screen bg-[var(--bg-canvas)]" />}>
         <PaymentReturnScreen
-          onBackToApp={() => {
-            window.location.assign('/#settings');
+          onReturnToApp={() => {
+            window.location.assign('/');
           }}
         />
       </Suspense>

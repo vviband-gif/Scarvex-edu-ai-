@@ -3,448 +3,395 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { test } from 'node:test';
+import test from 'node:test';
 import {
-  SCARVEX_PAYMENT_PLANS,
-  YoupiPaymentStore,
-  getYoupiConfig,
-  processYoupiWebhookEvent,
-  toAmountPaise,
+  createYoupiService,
+  evaluateSettlementDecision,
+  getYoupiConfigStatus,
+  parseInrAmountToPaise,
   validateGatewayOrigin,
   verifyYoupiWebhookSignature,
-  type YoupiOrderRecord,
-  type YoupiRuntimeConfig,
 } from '../serverYoupi.ts';
 
-function makeTempStore(): { store: YoupiPaymentStore; cleanup: () => void } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'youpi-test-'));
-  return {
-    store: new YoupiPaymentStore(dir),
-    cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
-  };
+function signHmac(body: string, secret: string): string {
+  return `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
 }
 
-function makeOrder(overrides: Partial<YoupiOrderRecord> = {}): YoupiOrderRecord {
-  const now = new Date().toISOString();
-  return {
-    orderId: 'SCX-TEST-001',
-    paymentId: 'pay-uuid-001',
-    userId: 'user-123',
-    userEmail: 'student@example.com',
-    planId: 'scarvex_pro_monthly',
-    planName: 'SCARVEX Pro Monthly',
-    durationDays: 30,
-    amountRupees: '200.00',
-    amountPaise: 20000,
-    currency: 'INR',
-    method: 'UPI',
-    status: 'INITIATED',
-    settlementState: 'NOT_APPLICABLE',
-    verificationLevel: 0,
-    verificationTag: 'UNVERIFIED',
-    utr: '',
-    checkoutUrl: 'https://pay.example.com/checkout/pay-uuid-001',
-    returnUrl: 'https://scarvexeduai.ai.studio/complete',
-    idempotencyKey: 'idem_test_001',
-    subscriptionActivated: false,
-    gatewayVerifiedAt: null,
-    reconciledBy: null,
-    reconciliationNote: '',
-    lastEventAction: 'session_created',
-    createdAt: now,
-    updatedAt: now,
-    ...overrides,
-  };
+function makeTempDir(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'youpi-test-'));
 }
 
-function makeTestConfig(overrides: Partial<YoupiRuntimeConfig> = {}): YoupiRuntimeConfig {
-  return {
-    apiUrl: 'https://pay.example.com',
-    checkoutUrl: 'https://pay.example.com',
-    sdkScriptUrl: 'https://pay.example.com/youpi.js',
-    merchantId: '00000000-0000-0000-0000-000000000001',
-    apiKey: 'test_merchant_api_key_placeholder',
-    webhookSecret: 'test_webhook_secret_placeholder',
-    returnUrl: 'https://scarvexeduai.ai.studio/complete',
-    toleranceMs: 2 * 60 * 60 * 1000,
-    allowLocalhost: false,
-    requireGatewayRecheck: true,
-    isConfiguredForCheckout: true,
-    isConfiguredForWebhooks: true,
-    missingKeys: [],
-    ...overrides,
-  };
-}
-
-function signWebhook(payloadObj: Record<string, unknown>, secret: string, tsMs = Date.now()) {
-  const deliveryId = String(payloadObj.deliveryId || crypto.randomUUID());
-  const fullPayload = { ...payloadObj, deliveryId, timestamp: tsMs };
-  const rawBody = JSON.stringify(fullPayload);
-  const ts = String(tsMs);
-  const sig = 'sha256=' + crypto.createHmac('sha256', secret).update(rawBody, 'utf8').digest('hex');
-  const sigV2 =
-    'sha256=' + crypto.createHmac('sha256', secret).update(`${ts}.${rawBody}`, 'utf8').digest('hex');
-  return { rawBody, sig, sigV2, ts, deliveryId };
-}
-
-test('Unconfigured YOUPI env reports configured:false honestly with missing keys', () => {
-  const cfg = getYoupiConfig({});
-  assert.equal(cfg.isConfiguredForCheckout, false);
-  assert.equal(cfg.isConfiguredForWebhooks, false);
-  assert.ok(cfg.missingKeys.includes('YOUPI_API_URL'));
-  assert.ok(cfg.missingKeys.includes('YOUPI_MERCHANT_ID'));
-  assert.ok(cfg.missingKeys.includes('YOUPI_MERCHANT_API_KEY'));
-  assert.ok(cfg.missingKeys.includes('YOUPI_WEBHOOK_SECRET'));
-  assert.equal(SCARVEX_PAYMENT_PLANS[0].amountRupees, '200.00');
-  assert.equal(SCARVEX_PAYMENT_PLANS[0].amountPaise, 20000);
+test('getYoupiConfigStatus honestly reports unconfigured state with missing secrets', () => {
+  const cfg = getYoupiConfigStatus({});
+  assert.equal(cfg.configured, false);
+  assert.deepEqual(cfg.missingVars, [
+    'YOUPI_API_URL',
+    'YOUPI_CHECKOUT_URL',
+    'YOUPI_MERCHANT_ID',
+    'YOUPI_MERCHANT_API_KEY',
+    'YOUPI_WEBHOOK_SECRET',
+  ]);
+  assert.equal(cfg.apiOrigin, null);
+  assert.equal(cfg.checkoutOrigin, null);
 });
 
-test('Gateway origin validation enforces HTTPS and blocks SSRF/credentials', () => {
-  assert.equal(validateGatewayOrigin('https://pay.example.com/api', false), 'https://pay.example.com');
-  assert.equal(validateGatewayOrigin('http://pay.example.com', false), null);
-  assert.equal(validateGatewayOrigin('https://user:pass@pay.example.com', false), null);
-  assert.equal(validateGatewayOrigin('http://127.0.0.1:6100', false), null);
-  assert.equal(validateGatewayOrigin('http://169.254.169.254', true), null);
-  assert.equal(validateGatewayOrigin('https://127.0.0.1:6100', false), null);
-  assert.equal(validateGatewayOrigin('http://127.0.0.1:6100', true), 'http://127.0.0.1:6100');
+test('validateGatewayOrigin blocks SSRF, metadata endpoints even with allowLocalhost=true, and non-HTTPS', () => {
+  // Always blocked even when allowLocalhost = true
+  assert.equal(validateGatewayOrigin('http://169.254.169.254/latest/meta-data', true).ok, false);
+  assert.equal(validateGatewayOrigin('https://169.254.169.254', true).ok, false);
+  assert.equal(validateGatewayOrigin('http://169.254.1.2', true).ok, false);
+  assert.equal(validateGatewayOrigin('http://metadata.google.internal', true).ok, false);
+  assert.equal(validateGatewayOrigin('https://metadata.google.internal/computeMetadata', true).ok, false);
+  assert.equal(validateGatewayOrigin('http://10.0.0.1:6100', true).ok, false);
+  assert.equal(validateGatewayOrigin('http://192.168.1.5:6100', true).ok, false);
+  assert.equal(validateGatewayOrigin('https://user:pass@pay.example.com', false).ok, false);
+
+  // Localhost blocked by default, permitted only when explicitly opted in
+  assert.equal(validateGatewayOrigin('http://localhost:6100', false).ok, false);
+  assert.equal(validateGatewayOrigin('http://127.0.0.1:6100', false).ok, false);
+  assert.equal(validateGatewayOrigin('http://localhost:6100', true).ok, true);
+  assert.equal(validateGatewayOrigin('http://127.0.0.1:6100', true).ok, true);
+
+  // Valid HTTPS gateway allowed
+  const okRes = validateGatewayOrigin('https://pay.scarvex.in/api', false);
+  assert.equal(okRes.ok, true);
+  if (okRes.ok) assert.equal(okRes.origin, 'https://pay.scarvex.in');
 });
 
-test('INR minor-unit parser rejects invalid or zero amounts', () => {
-  assert.equal(toAmountPaise('200.00'), 20000);
-  assert.equal(toAmountPaise('49.5'), 4950);
-  assert.equal(toAmountPaise(1999), 199900);
-  assert.equal(toAmountPaise('0.00'), null);
-  assert.equal(toAmountPaise('-10.00'), null);
-  assert.equal(toAmountPaise('200.123'), null);
+test('parseInrAmountToPaise parses rupee strings and exact minor units without float drift', () => {
+  assert.equal(parseInrAmountToPaise('200.00'), 20000n);
+  assert.equal(parseInrAmountToPaise('1999'), 199900n);
+  assert.equal(parseInrAmountToPaise('4999.5'), 499950n);
+  assert.equal(parseInrAmountToPaise('19.99'), 1999n);
+  assert.equal(parseInrAmountToPaise('20000', { isMinorUnits: true }), 20000n);
+  assert.equal(parseInrAmountToPaise('0'), null);
+  assert.equal(parseInrAmountToPaise('-100'), null);
+  assert.equal(parseInrAmountToPaise('19.999'), null);
+  assert.equal(parseInrAmountToPaise('abc'), null);
 });
 
-test('verifyYoupiWebhookSignature accepts valid signed payload and rejects tampering/replay', () => {
-  const secret = 'whsec_test_123456';
-  const now = Date.now();
-  const signed = signWebhook(
-    {
-      event: 'OBSERVED_SUCCESS',
-      paymentId: 'pay-1',
-      orderId: 'SCX-1',
-      amount: '200.00',
-      amountPaise: 20000,
-      currency: 'INR',
-      method: 'UPI',
-      settlementState: 'NOT_RECONCILED',
-    },
-    secret,
-    now,
-  );
+test('verifyYoupiWebhookSignature validates v1/v2 HMAC and rejects tampering and stale replays', () => {
+  const secret = 'test-webhook-secret-xyz-123';
+  const now = 1_750_000_000_000;
+  const payload = JSON.stringify({
+    event: 'youpi.payment_reconciled',
+    deliveryId: 'dlv_001',
+    timestamp: now - 5_000,
+    orderId: 'SCX-ORDER-1',
+    paymentId: 'pay_001',
+    status: 'RECONCILED',
+  });
+
+  const sigV1 = signHmac(payload, secret);
+  const sigV2 = signHmac(`${now - 5_000}.${payload}`, secret);
 
   const ok = verifyYoupiWebhookSignature({
-    rawBody: signed.rawBody,
-    signatureHeader: signed.sig,
-    signatureV2Header: signed.sigV2,
-    timestampHeader: signed.ts,
-    deliveryIdHeader: signed.deliveryId,
-    secret,
+    rawBody: payload,
+    signatureHeader: sigV1,
+    signatureV2Header: sigV2,
+    timestampHeader: String(now - 5_000),
+    deliveryIdHeader: 'dlv_001',
+    webhookSecret: secret,
     nowMs: now,
   });
-  assert.equal(ok.event, 'OBSERVED_SUCCESS');
-  assert.equal(ok.amountPaise, 20000);
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.signatureVersion, 'both');
+    assert.equal(ok.deliveryId, 'dlv_001');
+  }
 
-  // Tampered body must throw
-  assert.throws(() =>
+  // Tampered payload rejected
+  const tampered = payload.replace('RECONCILED', 'FAILED');
+  assert.equal(
     verifyYoupiWebhookSignature({
-      rawBody: signed.rawBody.replace('20000', '100'),
-      signatureHeader: signed.sig,
-      signatureV2Header: signed.sigV2,
-      timestampHeader: signed.ts,
-      deliveryIdHeader: signed.deliveryId,
-      secret,
+      rawBody: tampered,
+      signatureHeader: sigV1,
+      timestampHeader: String(now - 5_000),
+      webhookSecret: secret,
       nowMs: now,
-    }),
+    }).ok,
+    false,
   );
 
-  // Replayed stale timestamp must throw
-  const old = signWebhook(
-    {
-      event: 'RECONCILED',
-      paymentId: 'pay-1',
-      orderId: 'SCX-1',
-      amount: '200.00',
-      amountPaise: 20000,
-      currency: 'INR',
-      method: 'UPI',
-      settlementState: 'RECONCILED',
+  // Stale timestamp rejected
+  assert.equal(
+    verifyYoupiWebhookSignature({
+      rawBody: payload,
+      signatureHeader: sigV1,
+      timestampHeader: String(now - 5_000),
+      webhookSecret: secret,
+      toleranceMs: 1000,
+      nowMs: now,
+    }).ok,
+    false,
+  );
+
+  // Mismatched deliveryId rejected
+  assert.equal(
+    verifyYoupiWebhookSignature({
+      rawBody: payload,
+      signatureHeader: sigV1,
+      timestampHeader: String(now - 5_000),
+      deliveryIdHeader: 'dlv_tampered',
+      webhookSecret: secret,
+      nowMs: now,
+    }).ok,
+    false,
+  );
+});
+
+test('evaluateSettlementDecision blocks OBSERVED_SUCCESS, MANUAL_REVIEW, COD SUCCESS, and amount mismatches', () => {
+  const order = {
+    orderId: 'SCX-ORD-100',
+    paymentId: 'pay_100',
+    amountPaise: '199900',
+    currency: 'INR' as const,
+  };
+
+  const obs = evaluateSettlementDecision({
+    payload: { orderId: 'SCX-ORD-100', paymentId: 'pay_100', status: 'OBSERVED_SUCCESS', method: 'UPI', currency: 'INR', amountPaise: '199900' },
+    order,
+    gatewaySnapshot: null,
+    requireGatewayRecheck: true,
+  });
+  assert.equal(obs.shouldActivate, false);
+  assert.equal(obs.nextStatus, 'OBSERVED_SUCCESS');
+
+  const review = evaluateSettlementDecision({
+    payload: { orderId: 'SCX-ORD-100', paymentId: 'pay_100', status: 'MANUAL_REVIEW', method: 'UPI', currency: 'INR', amountPaise: '199900' },
+    order,
+    gatewaySnapshot: null,
+    requireGatewayRecheck: true,
+  });
+  assert.equal(review.shouldActivate, false);
+  assert.equal(review.nextStatus, 'MANUAL_REVIEW');
+
+  const cod = evaluateSettlementDecision({
+    payload: { orderId: 'SCX-ORD-100', paymentId: 'pay_100', status: 'SUCCESS', method: 'COD', currency: 'INR', amountPaise: '199900' },
+    order,
+    gatewaySnapshot: null,
+    requireGatewayRecheck: true,
+  });
+  assert.equal(cod.shouldActivate, false);
+  assert.equal(cod.nextStatus, 'COD_NOT_ACCEPTED');
+
+  const mismatch = evaluateSettlementDecision({
+    payload: { orderId: 'SCX-ORD-100', paymentId: 'pay_100', status: 'RECONCILED', method: 'UPI', currency: 'INR', amountPaise: '20000' },
+    order,
+    gatewaySnapshot: { orderId: 'SCX-ORD-100', paymentId: 'pay_100', status: 'RECONCILED', method: 'UPI', currency: 'INR', amountPaise: '20000' },
+    requireGatewayRecheck: true,
+  });
+  assert.equal(mismatch.shouldActivate, false);
+  assert.equal(mismatch.nextStatus, 'HOLD_MISMATCH');
+});
+
+test('evaluateSettlementDecision activates only when RECONCILED UPI matches server order and gateway re-check', () => {
+  const order = {
+    orderId: 'SCX-ORD-200',
+    paymentId: 'pay_200',
+    amountPaise: '20000',
+    currency: 'INR' as const,
+  };
+  const validSnapshot = {
+    orderId: 'SCX-ORD-200',
+    paymentId: 'pay_200',
+    status: 'RECONCILED',
+    settlementState: 'RECONCILED',
+    method: 'UPI',
+    currency: 'INR',
+    amountPaise: '20000',
+  };
+
+  // Without gateway snapshot when re-check required -> held
+  const held = evaluateSettlementDecision({
+    payload: validSnapshot,
+    order,
+    gatewaySnapshot: null,
+    requireGatewayRecheck: true,
+  });
+  assert.equal(held.shouldActivate, false);
+
+  // With mismatched gateway snapshot -> held
+  const gwMismatch = evaluateSettlementDecision({
+    payload: validSnapshot,
+    order,
+    gatewaySnapshot: { ...validSnapshot, status: 'MANUAL_REVIEW' },
+    requireGatewayRecheck: true,
+  });
+  assert.equal(gwMismatch.shouldActivate, false);
+  assert.equal(gwMismatch.nextStatus, 'MANUAL_REVIEW');
+
+  // With matching reconciled snapshot -> activated!
+  const active = evaluateSettlementDecision({
+    payload: validSnapshot,
+    order,
+    gatewaySnapshot: validSnapshot,
+    requireGatewayRecheck: true,
+  });
+  assert.equal(active.shouldActivate, true);
+  assert.equal(active.nextStatus, 'RECONCILED');
+});
+
+test('end-to-end order creation, webhook dedup, and independent gateway re-check work cleanly', async () => {
+  const dir = makeTempDir();
+  const now = 1_750_000_000_000;
+  const secret = 'e2e-webhook-secret';
+  let capturedPaymentId = '';
+  let capturedOrderId = '';
+  let gatewayMode: 'RECONCILED' | 'OBSERVED_SUCCESS' = 'RECONCILED';
+
+  const mockFetch: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith('/api/v1/payments') && init?.method === 'POST') {
+      const body = JSON.parse(String(init.body)) as { orderId: string; amount: string };
+      capturedOrderId = body.orderId;
+      capturedPaymentId = 'pay_e2e_001';
+      assert.equal(body.amount, '200.00');
+      return new Response(
+        JSON.stringify({
+          paymentId: capturedPaymentId,
+          orderId: capturedOrderId,
+          status: 'PENDING',
+          checkoutUrl: `https://checkout.scarvex.test/pay/${capturedPaymentId}`,
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    if (url.includes('/api/v1/payments/pay_e2e_001')) {
+      return new Response(
+        JSON.stringify({
+          paymentId: capturedPaymentId,
+          orderId: capturedOrderId,
+          status: gatewayMode,
+          settlementState: gatewayMode === 'RECONCILED' ? 'RECONCILED' : 'NOT_RECONCILED',
+          method: 'UPI',
+          currency: 'INR',
+          amountPaise: '20000',
+          utr: 'UTR123456789',
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response('not found', { status: 404 });
+  };
+
+  const service = createYoupiService({
+    dataDir: dir,
+    fetchImpl: mockFetch,
+    nowMs: () => now,
+    env: {
+      YOUPI_API_URL: 'https://api.scarvex.test',
+      YOUPI_CHECKOUT_URL: 'https://checkout.scarvex.test',
+      YOUPI_MERCHANT_ID: 'm_test',
+      YOUPI_MERCHANT_API_KEY: 'mk_test',
+      YOUPI_WEBHOOK_SECRET: secret,
+      YOUPI_REQUIRE_GATEWAY_RECHECK: 'true',
+      YOUPI_ALLOW_LOCALHOST: 'false',
     },
-    secret,
-    now - 4 * 60 * 60 * 1000,
-  );
-  assert.throws(() =>
-    verifyYoupiWebhookSignature({
-      rawBody: old.rawBody,
-      signatureHeader: old.sig,
-      signatureV2Header: old.sigV2,
-      timestampHeader: old.ts,
-      deliveryIdHeader: old.deliveryId,
-      secret,
-      nowMs: now,
-    }),
-  );
+  });
+
+  const created = await service.createOrderForUser({
+    userId: 'uid_alice',
+    userEmail: 'alice@example.com',
+    planId: 'scholar_monthly',
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  // Send webhook claiming RECONCILED while gateway still reports OBSERVED_SUCCESS
+  gatewayMode = 'OBSERVED_SUCCESS';
+  const body1 = JSON.stringify({
+    event: 'youpi.payment_reconciled',
+    deliveryId: 'dlv_e2e_1',
+    timestamp: now,
+    orderId: created.order.orderId,
+    paymentId: capturedPaymentId,
+    status: 'RECONCILED',
+    method: 'UPI',
+    currency: 'INR',
+    amountPaise: '20000',
+  });
+  const wh1 = await service.handleWebhook({
+    rawBody: body1,
+    signatureHeader: signHmac(body1, secret),
+    timestampHeader: String(now),
+    deliveryIdHeader: 'dlv_e2e_1',
+  });
+  assert.equal(wh1.ok, true);
+  if (wh1.ok) assert.equal(wh1.activated, false);
+  assert.equal(service.getUserBillingSnapshot('uid_alice').subscription, null);
+
+  // Duplicate delivery is ignored idempotently
+  const dup = await service.handleWebhook({
+    rawBody: body1,
+    signatureHeader: signHmac(body1, secret),
+    timestampHeader: String(now),
+    deliveryIdHeader: 'dlv_e2e_1',
+  });
+  assert.equal(dup.ok, true);
+  if (dup.ok) assert.equal(dup.duplicate, true);
+
+  // Now gateway confirms RECONCILED on a new delivery -> activates subscription
+  gatewayMode = 'RECONCILED';
+  const body2 = JSON.stringify({
+    event: 'youpi.payment_reconciled',
+    deliveryId: 'dlv_e2e_2',
+    timestamp: now,
+    orderId: created.order.orderId,
+    paymentId: capturedPaymentId,
+    status: 'RECONCILED',
+    method: 'UPI',
+    currency: 'INR',
+    amountPaise: '20000',
+  });
+  const wh2 = await service.handleWebhook({
+    rawBody: body2,
+    signatureHeader: signHmac(body2, secret),
+    timestampHeader: String(now),
+    deliveryIdHeader: 'dlv_e2e_2',
+  });
+  assert.equal(wh2.ok, true);
+  if (wh2.ok) assert.equal(wh2.activated, true);
+
+  const sub = service.getUserBillingSnapshot('uid_alice').subscription;
+  assert.ok(sub);
+  assert.equal(sub.status, 'ACTIVE');
+  assert.equal(sub.planId, 'scholar_monthly');
+
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('OBSERVED_SUCCESS, MANUAL_REVIEW, and COD SUCCESS never activate subscriptions', async () => {
-  const { store, cleanup } = makeTempStore();
-  try {
-    const cfg = makeTestConfig();
-    store.createOrder(makeOrder());
-    const noopFetch: typeof fetch = async () => {
-      throw new Error('Should not re-check non-reconciled events');
-    };
-
-    for (const [eventName, method, settlementState] of [
-      ['OBSERVED_SUCCESS', 'UPI', 'NOT_RECONCILED'],
-      ['MANUAL_REVIEW', 'UPI', 'MANUAL_REVIEW'],
-      ['SUCCESS', 'COD', 'NOT_BANK_SETTLEMENT'],
-    ] as const) {
-      const signed = signWebhook(
-        {
-          event: eventName,
-          paymentId: 'pay-uuid-001',
-          orderId: 'SCX-TEST-001',
-          amount: '200.00',
-          amountPaise: 20000,
-          currency: 'INR',
-          method,
-          settlementState,
-        },
-        cfg.webhookSecret,
-      );
-      const res = await processYoupiWebhookEvent({
-        rawBody: signed.rawBody,
-        signatureHeader: signed.sig,
-        signatureV2Header: signed.sigV2,
-        timestampHeader: signed.ts,
-        deliveryIdHeader: signed.deliveryId,
-        ip: '127.0.0.1',
-        cfg,
-        store,
-        fetchImpl: noopFetch,
-      });
-      assert.equal(res.httpStatus, 200);
-      assert.equal(store.getOrder('SCX-TEST-001')?.subscriptionActivated, false);
-      assert.equal(store.getSubscription('user-123'), null);
-    }
-  } finally {
-    cleanup();
-  }
-});
-
-test('Incorrect amount holds order in MANUAL_REVIEW and blocks activation', async () => {
-  const { store, cleanup } = makeTempStore();
-  try {
-    const cfg = makeTestConfig();
-    store.createOrder(makeOrder({ amountPaise: 20000, amountRupees: '200.00' }));
-
-    const signed = signWebhook(
-      {
-        event: 'RECONCILED',
-        paymentId: 'pay-uuid-001',
-        orderId: 'SCX-TEST-001',
-        amount: '10.00',
-        amountPaise: 1000,
-        currency: 'INR',
-        method: 'UPI',
-        settlementState: 'RECONCILED',
-      },
-      cfg.webhookSecret,
-    );
-
-    const res = await processYoupiWebhookEvent({
-      rawBody: signed.rawBody,
-      signatureHeader: signed.sig,
-      signatureV2Header: signed.sigV2,
-      timestampHeader: signed.ts,
-      deliveryIdHeader: signed.deliveryId,
-      ip: '127.0.0.1',
-      cfg,
-      store,
-      fetchImpl: async () => new Response('{}', { status: 200 }),
+test('terminal states FAILED, EXPIRED, and CANCELLED never activate access', () => {
+  const order = {
+    orderId: 'SCX-ORD-300',
+    paymentId: 'pay_300',
+    amountPaise: '499900',
+    currency: 'INR' as const,
+  };
+  for (const status of ['FAILED', 'EXPIRED', 'CANCELLED'] as const) {
+    const decision = evaluateSettlementDecision({
+      payload: { orderId: 'SCX-ORD-300', paymentId: 'pay_300', status, method: 'UPI', currency: 'INR', amountPaise: '499900' },
+      order,
+      gatewaySnapshot: null,
+      requireGatewayRecheck: false,
     });
-
-    assert.equal(res.httpStatus, 200);
-    assert.equal(res.body.action, 'held_amount_mismatch');
-    assert.equal(store.getOrder('SCX-TEST-001')?.status, 'MANUAL_REVIEW');
-    assert.equal(store.getSubscription('user-123'), null);
-  } finally {
-    cleanup();
+    assert.equal(decision.shouldActivate, false);
+    assert.equal(decision.nextStatus, status);
   }
 });
 
-test('RECONCILED UPI activates subscription only after independent gateway recheck and deduplicates retries', async () => {
-  const { store, cleanup } = makeTempStore();
-  try {
-    const cfg = makeTestConfig({ requireGatewayRecheck: true });
-    store.createOrder(makeOrder());
-
-    const mockFetch: typeof fetch = async () =>
-      new Response(
-        JSON.stringify({
-          paymentId: 'pay-uuid-001',
-          orderId: 'SCX-TEST-001',
-          amount: '200.00',
-          amountPaise: '20000',
-          currency: 'INR',
-          status: 'RECONCILED',
-          settlementState: 'RECONCILED',
-          method: 'UPI',
-          utr: '431298765432',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
-
-    const signed = signWebhook(
-      {
-        event: 'RECONCILED',
-        paymentId: 'pay-uuid-001',
-        orderId: 'SCX-TEST-001',
-        amount: '200.00',
-        amountPaise: 20000,
-        currency: 'INR',
-        method: 'UPI',
-        settlementState: 'RECONCILED',
-        utr: '431298765432',
-      },
-      cfg.webhookSecret,
-    );
-
-    const first = await processYoupiWebhookEvent({
-      rawBody: signed.rawBody,
-      signatureHeader: signed.sig,
-      signatureV2Header: signed.sigV2,
-      timestampHeader: signed.ts,
-      deliveryIdHeader: signed.deliveryId,
-      ip: '127.0.0.1',
-      cfg,
-      store,
-      fetchImpl: mockFetch,
-    });
-    assert.equal(first.httpStatus, 200);
-    assert.equal(first.body.action, 'subscription_activated');
-
-    const sub = store.getSubscription('user-123');
-    assert.ok(sub);
-    assert.equal(sub.status, 'active');
-    assert.equal(sub.lastUtr, '431298765432');
-    const firstExpiry = sub.expiresAt;
-
-    // Duplicate retry must be ignored idempotently
-    const second = await processYoupiWebhookEvent({
-      rawBody: signed.rawBody,
-      signatureHeader: signed.sig,
-      signatureV2Header: signed.sigV2,
-      timestampHeader: signed.ts,
-      deliveryIdHeader: signed.deliveryId,
-      ip: '127.0.0.1',
-      cfg,
-      store,
-      fetchImpl: mockFetch,
-    });
-    assert.equal(second.httpStatus, 200);
-    assert.equal(second.body.duplicate, true);
-    assert.equal(store.getSubscription('user-123')?.expiresAt, firstExpiry);
-  } finally {
-    cleanup();
+test('unconfigured service refuses checkout honestly with 503', async () => {
+  const dir = makeTempDir();
+  const service = createYoupiService({ dataDir: dir, env: {} });
+  const result = await service.createOrderForUser({
+    userId: 'uid_bob',
+    userEmail: 'bob@example.com',
+    planId: 'pro_yearly',
+  });
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.status, 503);
+    assert.match(result.error, /not connected/i);
   }
-});
-
-test('RECONCILED webhook is held in MANUAL_REVIEW if independent gateway recheck disagrees', async () => {
-  const { store, cleanup } = makeTempStore();
-  try {
-    const cfg = makeTestConfig({ requireGatewayRecheck: true });
-    store.createOrder(makeOrder());
-
-    const mismatchFetch: typeof fetch = async () =>
-      new Response(
-        JSON.stringify({
-          paymentId: 'pay-uuid-001',
-          orderId: 'SCX-TEST-001',
-          amount: '200.00',
-          amountPaise: '20000',
-          currency: 'INR',
-          status: 'OBSERVED_SUCCESS',
-          settlementState: 'NOT_RECONCILED',
-          method: 'UPI',
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      );
-
-    const signed = signWebhook(
-      {
-        event: 'RECONCILED',
-        paymentId: 'pay-uuid-001',
-        orderId: 'SCX-TEST-001',
-        amount: '200.00',
-        amountPaise: 20000,
-        currency: 'INR',
-        method: 'UPI',
-        settlementState: 'RECONCILED',
-      },
-      cfg.webhookSecret,
-    );
-
-    const res = await processYoupiWebhookEvent({
-      rawBody: signed.rawBody,
-      signatureHeader: signed.sig,
-      signatureV2Header: signed.sigV2,
-      timestampHeader: signed.ts,
-      deliveryIdHeader: signed.deliveryId,
-      ip: '127.0.0.1',
-      cfg,
-      store,
-      fetchImpl: mismatchFetch,
-    });
-
-    assert.equal(res.httpStatus, 200);
-    assert.equal(res.body.action, 'reconciled_held_gateway_recheck_mismatch');
-    assert.equal(store.getOrder('SCX-TEST-001')?.status, 'MANUAL_REVIEW');
-    assert.equal(store.getSubscription('user-123'), null);
-  } finally {
-    cleanup();
-  }
-});
-
-test('FAILED, EXPIRED, and CANCELLED events update status without unlocking subscription', async () => {
-  for (const terminal of ['FAILED', 'EXPIRED', 'CANCELLED'] as const) {
-    const { store, cleanup } = makeTempStore();
-    try {
-      const cfg = makeTestConfig();
-      store.createOrder(makeOrder());
-      const signed = signWebhook(
-        {
-          event: terminal,
-          paymentId: 'pay-uuid-001',
-          orderId: 'SCX-TEST-001',
-          amount: '200.00',
-          amountPaise: 20000,
-          currency: 'INR',
-          method: 'UPI',
-          settlementState: 'NOT_APPLICABLE',
-        },
-        cfg.webhookSecret,
-      );
-      const res = await processYoupiWebhookEvent({
-        rawBody: signed.rawBody,
-        signatureHeader: signed.sig,
-        signatureV2Header: signed.sigV2,
-        timestampHeader: signed.ts,
-        deliveryIdHeader: signed.deliveryId,
-        ip: '127.0.0.1',
-        cfg,
-        store,
-        fetchImpl: async () => new Response('{}', { status: 200 }),
-      });
-      assert.equal(res.httpStatus, 200);
-      assert.equal(store.getOrder('SCX-TEST-001')?.status, terminal);
-      assert.equal(store.getSubscription('user-123'), null);
-    } finally {
-      cleanup();
-    }
-  }
+  fs.rmSync(dir, { recursive: true, force: true });
 });
